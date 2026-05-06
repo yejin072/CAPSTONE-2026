@@ -1,30 +1,47 @@
+import os
+import tempfile
+import subprocess
 from flask import Flask, request, jsonify
 from google.cloud import speech
-import io
 
 app = Flask(__name__)
-
-# 서비스 계정 기반 자동 인증
 client = speech.SpeechClient()
+
 
 @app.route("/", methods=["GET"])
 def health():
-    return "STT server running", 200
+    return "OK", 200
 
 
 @app.route("/stt", methods=["POST"])
 def stt():
     try:
-        if "file" not in request.files:
-            return jsonify({"error": "no file"}), 400
+        file = request.files["file"]
 
-        audio_file = request.files["file"]
-        content = audio_file.read()
+        # 1. m4a 임시 저장
+        with tempfile.NamedTemporaryFile(suffix=".m4a", delete=False) as f:
+            f.write(file.read())
+            m4a_path = f.name
+
+        wav_path = m4a_path.replace(".m4a", ".wav")
+
+        # 2. ffmpeg 변환 (핵심)
+        subprocess.run([
+            "ffmpeg", "-y",
+            "-i", m4a_path,
+            "-ar", "16000",
+            "-ac", "1",
+            wav_path
+        ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+        # 3. wav 읽기
+        with open(wav_path, "rb") as audio_file:
+            content = audio_file.read()
 
         audio = speech.RecognitionAudio(content=content)
 
         config = speech.RecognitionConfig(
-            encoding=speech.RecognitionConfig.AudioEncoding.LINEAR16,
+            encoding=speech.RecognitionAudioEncoding.LINEAR16,
             sample_rate_hertz=16000,
             language_code="ko-KR"
         )
@@ -35,11 +52,8 @@ def stt():
         for result in response.results:
             text += result.alternatives[0].transcript
 
+        # 4. 결과 반환
         return jsonify({"text": text})
 
     except Exception as e:
         return jsonify({"error": str(e)}), 500
-
-
-if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=8080)
