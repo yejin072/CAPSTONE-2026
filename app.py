@@ -1,7 +1,7 @@
 from flask import Flask, request, jsonify
+from openai import OpenAI
 import tempfile
 import os
-from openai import OpenAI
 
 app = Flask(__name__)
 
@@ -14,19 +14,22 @@ def stt():
 
     file = request.files["file"]
 
+    # 임시 파일 저장
     with tempfile.NamedTemporaryFile(delete=False, suffix=".m4a") as tmp:
         file.save(tmp.name)
         path = tmp.name
 
+    # OpenAI Whisper API 호출
     with open(path, "rb") as audio_file:
-        transcript = client.audio.transcriptions.create(
+        result = client.audio.transcriptions.create(
             model="whisper-1",
             file=audio_file
         )
 
     os.remove(path)
 
-    return jsonify({"text": transcript.text})
+    return jsonify({"text": result.text})
+
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 8080))
