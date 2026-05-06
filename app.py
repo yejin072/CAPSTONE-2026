@@ -41,7 +41,7 @@ def stt():
         audio = speech.RecognitionAudio(content=content)
 
         config = speech.RecognitionConfig(
-            encoding=speech.RecognitionAudioEncoding.LINEAR16,
+            encoding = speech.RecognitionConfig.AudioEncoding.LINEAR16,
             sample_rate_hertz=16000,
             language_code="ko-KR"
         )
