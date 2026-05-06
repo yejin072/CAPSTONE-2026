@@ -1,11 +1,6 @@
-FROM python:3.10-slim
+FROM python:3.10
 
 WORKDIR /app
-
-# 시스템 패키지 (필요 최소)
-RUN apt-get update && apt-get install -y \
-    curl \
-    && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt

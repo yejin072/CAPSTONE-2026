@@ -1,36 +1,45 @@
 from flask import Flask, request, jsonify
-from openai import OpenAI
-import tempfile
-import os
+from google.cloud import speech
+import io
 
 app = Flask(__name__)
 
-client = OpenAI(api_key=os.environ.get("OPENAI_API_KEY"))
+# 서비스 계정 기반 자동 인증
+client = speech.SpeechClient()
+
+@app.route("/", methods=["GET"])
+def health():
+    return "STT server running", 200
+
 
 @app.route("/stt", methods=["POST"])
 def stt():
-    if "file" not in request.files:
-        return jsonify({"error": "no file"}), 400
+    try:
+        if "file" not in request.files:
+            return jsonify({"error": "no file"}), 400
 
-    file = request.files["file"]
+        audio_file = request.files["file"]
+        content = audio_file.read()
 
-    # 임시 파일 저장
-    with tempfile.NamedTemporaryFile(delete=False, suffix=".m4a") as tmp:
-        file.save(tmp.name)
-        path = tmp.name
+        audio = speech.RecognitionAudio(content=content)
 
-    # OpenAI Whisper API 호출
-    with open(path, "rb") as audio_file:
-        result = client.audio.transcriptions.create(
-            model="whisper-1",
-            file=audio_file
+        config = speech.RecognitionConfig(
+            encoding=speech.RecognitionConfig.AudioEncoding.LINEAR16,
+            sample_rate_hertz=16000,
+            language_code="ko-KR"
         )
 
-    os.remove(path)
+        response = client.recognize(config=config, audio=audio)
 
-    return jsonify({"text": result.text})
+        text = ""
+        for result in response.results:
+            text += result.alternatives[0].transcript
+
+        return jsonify({"text": text})
+
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
 
 
 if __name__ == "__main__":
-    port = int(os.environ.get("PORT", 8080))
-    app.run(host="0.0.0.0", port=port)
+    app.run(host="0.0.0.0", port=8080)
