@@ -1,16 +1,17 @@
 from flask import Flask, request, Response
 import json
 import tempfile
-import subprocess
-from google.cloud import speech
+import requests
+import os
 
 app = Flask(__name__)
-client = speech.SpeechClient()
+
+OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
 
 
 @app.route("/", methods=["GET"])
 def health():
-    return "STT server running", 200
+    return "STT server running (Whisper)", 200
 
 
 @app.route("/stt", methods=["POST"])
@@ -24,36 +25,34 @@ def stt():
 
         file = request.files["file"]
 
+        # 임시 파일 저장
         with tempfile.NamedTemporaryFile(suffix=".m4a", delete=False) as f:
             f.write(file.read())
-            m4a_path = f.name
+            audio_path = f.name
 
-        wav_path = m4a_path.replace(".m4a", ".wav")
+        # Whisper API 호출
+        with open(audio_path, "rb") as audio_file:
+            response = requests.post(
+                "https://api.openai.com/v1/audio/transcriptions",
+                headers={
+                    "Authorization": f"Bearer {OPENAI_API_KEY}"
+                },
+                files={
+                    "file": audio_file,
+                    "model": (None, "whisper-1")
+                }
+            )
 
-        subprocess.run([
-            "ffmpeg", "-y",
-            "-i", m4a_path,
-            "-ar", "16000",
-            "-ac", "1",
-            wav_path
-        ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        result = response.json()
 
-        with open(wav_path, "rb") as audio_file:
-            content = audio_file.read()
+        # 에러 처리
+        if response.status_code != 200:
+            return Response(
+                json.dumps({"error": result}, ensure_ascii=False),
+                mimetype="application/json"
+            )
 
-        audio = speech.RecognitionAudio(content=content)
-
-        config = speech.RecognitionConfig(
-            encoding=speech.RecognitionConfig.AudioEncoding.LINEAR16,
-            sample_rate_hertz=16000,
-            language_code="ko-KR"
-        )
-
-        response = client.recognize(config=config, audio=audio)
-
-        text = ""
-        for result in response.results:
-            text += result.alternatives[0].transcript
+        text = result.get("text", "")
 
         return Response(
             json.dumps({"text": text}, ensure_ascii=False),
