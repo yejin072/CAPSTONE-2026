@@ -1,69 +1,68 @@
-from flask import Flask, request, Response
-import json
+from flask import Flask, request, jsonify
 import tempfile
-import requests
+import subprocess
 import os
+import requests
 
 app = Flask(__name__)
 
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
 
+def convert_to_wav(input_path, output_path):
+    subprocess.run([
+        "ffmpeg",
+        "-y",
+        "-i", input_path,
+        "-ar", "16000",
+        "-ac", "1",
+        output_path
+    ], check=True)
 
-@app.route("/", methods=["GET"])
-def health():
-    return "STT server running (Whisper)", 200
+def call_stt(file_path):
+    url = "https://api.openai.com/v1/audio/transcriptions"
+
+    with open(file_path, "rb") as f:
+        response = requests.post(
+            url,
+            headers={
+                "Authorization": f"Bearer {OPENAI_API_KEY}"
+            },
+            files={
+                "file": f,
+                "model": (None, "gpt-4o-mini-transcribe")
+            }
+        )
+
+    return response.json()
 
 
 @app.route("/stt", methods=["POST"])
 def stt():
-    try:
-        if "file" not in request.files:
-            return Response(
-                json.dumps({"error": "no file"}, ensure_ascii=False),
-                mimetype="application/json"
-            )
+    if "file" not in request.files:
+        return jsonify({"error": "no file"}), 400
 
-        file = request.files["file"]
+    file = request.files["file"]
 
-        # 임시 파일 저장
-        with tempfile.NamedTemporaryFile(suffix=".m4a", delete=False) as f:
-            f.write(file.read())
-            audio_path = f.name
+    # 임시 저장
+    with tempfile.TemporaryDirectory() as tmpdir:
+        input_path = os.path.join(tmpdir, file.filename)
+        wav_path = os.path.join(tmpdir, "audio.wav")
 
-        # Whisper API 호출
-        with open(audio_path, "rb") as audio_file:
-            response = requests.post(
-                "https://api.openai.com/v1/audio/transcriptions",
-                headers={
-                    "Authorization": f"Bearer {OPENAI_API_KEY}"
-                },
-                files={
-                    "file": audio_file,
-                    "model": (None, "whisper-1")
-                }
-            )
+        file.save(input_path)
 
-        result = response.json()
+        try:
+            # 1. wav 변환
+            convert_to_wav(input_path, wav_path)
 
-        # 에러 처리
-        if response.status_code != 200:
-            return Response(
-                json.dumps({"error": result}, ensure_ascii=False),
-                mimetype="application/json"
-            )
+            # 2. STT 호출
+            result = call_stt(wav_path)
 
-        text = result.get("text", "")
+            return jsonify(result)
 
-        return Response(
-            json.dumps({"text": text}, ensure_ascii=False),
-            mimetype="application/json"
-        )
-
-    except Exception as e:
-        return Response(
-            json.dumps({"error": str(e)}, ensure_ascii=False),
-            mimetype="application/json"
-        )
+        except subprocess.CalledProcessError:
+            return jsonify({"error": "ffmpeg convert failed"}), 500
+        except Exception as e:
+            return jsonify({"error": str(e)}), 500
 
 
 if __name__ == "__main__":
