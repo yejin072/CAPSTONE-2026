@@ -18,10 +18,7 @@ def convert_to_wav(input_path, output_path):
         "-ar", "16000",
         "-ac", "1",
         output_path
-    ], 
-    stdout=subprocess.DEVNULL,
-    stderr=subprocess.DEVNULL,
-    check=True)
+    ], check=True)
 
 def call_stt(file_path):
     url = "https://api.openai.com/v1/audio/transcriptions"
@@ -33,7 +30,9 @@ def call_stt(file_path):
                 "Authorization": f"Bearer {OPENAI_API_KEY}"
             },
             files={
-                "file": f,
+                "file": f
+            },
+            data = {
                 "model": (None, "gpt-4o-mini-transcribe")
             }
         )
@@ -41,8 +40,6 @@ def call_stt(file_path):
     return response.json()
 
 def analyze_text(text):
-    print('MINDLOGIC KEY:', repr(MINDLOGIC_API_KEY))
-    print('KEY LENGTH:', len(MINDLOGIC_API_KEY) if MINDLOGIC_API_KEY else None)
     url = "https://factchat-cloud.mindlogic.ai/v1/gateway/chat/completions/"
 
     headers = {
