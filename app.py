@@ -18,7 +18,10 @@ def convert_to_wav(input_path, output_path):
         "-ar", "16000",
         "-ac", "1",
         output_path
-    ], check=True)
+    ], 
+    stdout=subprocess.DEVNULL,
+    stderr=subprocess.DEVNULL,
+    check=True)
 
 def call_stt(file_path):
     url = "https://api.openai.com/v1/audio/transcriptions"
