@@ -38,6 +38,8 @@ def call_stt(file_path):
     return response.json()
 
 def analyze_text(text):
+    print('MINDLOGIC KEY:', repr(MINDLOGIC_API_KEY))
+    print('KEY LENGTH:', len(MINDLOGIC_API_KEY) if MINDLOGIC_API_KEY else None)
     url = "https://factchat-cloud.mindlogic.ai/v1/gateway/chat/completions/"
 
     headers = {
@@ -112,7 +114,8 @@ def analyze_text(text):
 
 @app.route("/stt", methods=["POST"])
 
-def stt():
+def stt():   
+
     if "file" not in request.files:
         return jsonify({"error": "no file"}), 400
 
@@ -144,7 +147,8 @@ def stt():
 
             # 서버 로그 확인용 코드 시작 [나중에 삭제] =================
             print("===== STT TEXT =====")
-            print(text)
+            print(repr(text))
+            
             print("===== GPT RESULT =====")
             print(analyzed)
             # 서버 로그 확인용 코드 끝 ========================
