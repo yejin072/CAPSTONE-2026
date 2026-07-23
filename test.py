@@ -1,14 +1,14 @@
-# whisper api 테스트하는 코드입니다.
-# 2026/06/13 정상 작동 확인
+# 클라이언트 역할(POST 송신) 테스트 파일
 
 import requests
 
 url = "https://capstone-2026-351334956720.asia-northeast3.run.app/stt"
 
 files = {
-    'file': open('test2.m4a', 'rb')
+    'file': open('test6.m4a', 'rb')
 }
 
 response = requests.post(url, files=files)
 
+print(response.status_code)
 print(response.json())
