@@ -145,14 +145,6 @@ def stt():
 
             analyzed = analyze_text(text)
 
-            # 서버 로그 확인용 코드 시작 [나중에 삭제] =================
-            print("===== STT TEXT =====")
-            print(repr(text))
-            
-            print("===== GPT RESULT =====")
-            print(analyzed)
-            # 서버 로그 확인용 코드 끝 ========================
-
             return jsonify({
                 "transcript": text,
                 "analysis": analyzed
