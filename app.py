@@ -6,10 +6,10 @@ import requests
 import json
 from datetime import date
 from pathlib import Path
-# 로컬 테스트용
-from dotenv import load_dotenv
+# !!! 아래 두줄은 로컬 테스트용 !!! 깃헙 올릴땐 주석처리. 안그럼 오류
+# from dotenv import load_dotenv
 
-load_dotenv()
+# load_dotenv()
 
 app = Flask(__name__)
 app.json.ensure_ascii = False
