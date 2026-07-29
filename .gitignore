@@ -216,3 +216,17 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Android / Gradle
+.gradle/
+build/
+local.properties
+
+# IDE (Android Studio)
+.idea/
+*.iml
+
+# 기타
+captures/
+.externalNativeBuild/
+.cxx/
