@@ -1,0 +1,207 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:fitsSystemWindows="true"
+    android:background="#F5F1E8">
+
+    <!-- 상단 바 -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:background="#2B3E88"
+        android:gravity="center_vertical"
+        android:padding="16dp">
+
+
+        <ImageButton
+            android:id="@+id/btnBack"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@android:color/transparent"
+            android:src="@drawable/ic_arrow_back"
+            android:paddingEnd="12dp"
+            android:contentDescription="뒤로가기" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="복용률 상세"
+            android:textSize="20sp"
+            android:textStyle="bold"
+            android:textColor="#FFFFFF" />
+    </LinearLayout>
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="20dp">
+
+            <!-- 이번 달 복용률 카드 -->
+            <androidx.cardview.widget.CardView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                app:cardCornerRadius="14dp"
+                app:cardElevation="2dp"
+                app:cardBackgroundColor="#FFFFFF"
+                android:layout_marginBottom="16dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:padding="24dp">
+
+                    <!-- 도넛 -->
+                    <FrameLayout
+                        android:layout_width="140dp"
+                        android:layout_height="140dp">
+
+                        <com.example.myapplication.DonutView
+                            android:id="@+id/donut"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_gravity="center"
+                            android:text="92%"
+                            android:textSize="28sp"
+                            android:textStyle="bold"
+                            android:textColor="#222222" />
+                    </FrameLayout>
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical"
+                        android:gravity="end"
+                        android:layout_marginStart="12dp">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="이번 달 복용률"
+                            android:textSize="16sp"
+                            android:textStyle="bold"
+                            android:textColor="#222222" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="92%"
+                            android:textSize="34sp"
+                            android:textStyle="bold"
+                            android:textColor="#2B3E88" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="잘하고 있어요!"
+                            android:textSize="14sp"
+                            android:textColor="#666666" />
+                    </LinearLayout>
+                </LinearLayout>
+            </androidx.cardview.widget.CardView>
+
+            <!-- 주간 복용률 카드 -->
+            <androidx.cardview.widget.CardView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                app:cardCornerRadius="14dp"
+                app:cardElevation="2dp"
+                app:cardBackgroundColor="#FFFFFF">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="20dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="주간 복용률"
+                        android:textSize="18sp"
+                        android:textStyle="bold"
+                        android:textColor="#222222"
+                        android:layout_marginBottom="16dp" />
+
+                    <!-- 막대 그래프 영역 -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="160dp"
+                        android:orientation="horizontal"
+                        android:weightSum="7">
+
+                        <!-- 요일 1개 = 세로 LinearLayout, 안에서 위쪽 빈칸(weight)+막대(weight) -->
+                        <!-- 월 100 -->
+                        <LinearLayout style="@style/BarCol">
+                            <View android:layout_width="0dp" android:layout_height="0dp" android:layout_weight="0" />
+                            <View style="@style/Bar" android:layout_weight="100" />
+                        </LinearLayout>
+                        <!-- 화 67 -->
+                        <LinearLayout style="@style/BarCol">
+                            <View android:layout_width="16dp" android:layout_height="0dp" android:layout_weight="33" />
+                            <View style="@style/Bar" android:layout_weight="67" />
+                        </LinearLayout>
+                        <!-- 수 100 -->
+                        <LinearLayout style="@style/BarCol">
+                            <View android:layout_width="16dp" android:layout_height="0dp" android:layout_weight="0" />
+                            <View style="@style/Bar" android:layout_weight="100" />
+                        </LinearLayout>
+                        <!-- 목 100 -->
+                        <LinearLayout style="@style/BarCol">
+                            <View android:layout_width="16dp" android:layout_height="0dp" android:layout_weight="0" />
+                            <View style="@style/Bar" android:layout_weight="100" />
+                        </LinearLayout>
+                        <!-- 금 67 -->
+                        <LinearLayout style="@style/BarCol">
+                            <View android:layout_width="16dp" android:layout_height="0dp" android:layout_weight="33" />
+                            <View style="@style/Bar" android:layout_weight="67" />
+                        </LinearLayout>
+                        <!-- 토 100 -->
+                        <LinearLayout style="@style/BarCol">
+                            <View android:layout_width="16dp" android:layout_height="0dp" android:layout_weight="0" />
+                            <View style="@style/Bar" android:layout_weight="100" />
+                        </LinearLayout>
+                        <!-- 일 33 -->
+                        <LinearLayout style="@style/BarCol">
+                            <View android:layout_width="16dp" android:layout_height="0dp" android:layout_weight="67" />
+                            <View style="@style/Bar" android:layout_weight="33" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <!-- 요일 라벨 -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:weightSum="7"
+                        android:layout_marginTop="6dp">
+
+                        <TextView style="@style/DayLabel" android:text="월" />
+                        <TextView style="@style/DayLabel" android:text="화" />
+                        <TextView style="@style/DayLabel" android:text="수" />
+                        <TextView style="@style/DayLabel" android:text="목" />
+                        <TextView style="@style/DayLabel" android:text="금" />
+                        <TextView style="@style/DayLabel" android:text="토" />
+                        <TextView style="@style/DayLabel" android:text="일" />
+                    </LinearLayout>
+                </LinearLayout>
+            </androidx.cardview.widget.CardView>
+
+        </LinearLayout>
+    </ScrollView>
+</LinearLayout>
