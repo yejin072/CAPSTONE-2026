@@ -7,12 +7,17 @@
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:41007054581:android:86ea1d356baf67f9b30fbc",
+        "mobilesdk_app_id": "1:41007054581:android:f3f5e08ecad799bfb30fbc",
         "android_client_info": {
-          "package_name": "com.seniorcare.connect"
+          "package_name": "com.example.myapplication"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "41007054581-m7eba95ailb8euktnojp8dl5scifab8b.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyBiyhbWsEs1VxP3v--3hIU2fiRfhXFOj60"
@@ -20,7 +25,12 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "41007054581-m7eba95ailb8euktnojp8dl5scifab8b.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     }
