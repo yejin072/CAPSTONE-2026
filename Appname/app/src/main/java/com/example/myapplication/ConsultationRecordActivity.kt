@@ -1,7 +1,13 @@
+
 package com.example.myapplication
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.media.MediaRecorder
+import android.os.Build
 import android.os.Bundle
+import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.view.View
@@ -9,7 +15,14 @@ import android.widget.Button
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class ConsultationRecordActivity : AppCompatActivity() {
 
@@ -17,6 +30,7 @@ class ConsultationRecordActivity : AppCompatActivity() {
     private lateinit var guideText: TextView
     private lateinit var recBadge: TextView
     private lateinit var recordStatusText: TextView
+
     private lateinit var btnMic: ImageButton
     private lateinit var btnDone: ImageButton
     private lateinit var btnBack: ImageButton
@@ -27,108 +41,367 @@ class ConsultationRecordActivity : AppCompatActivity() {
 
     private var isRecording = false
     private var seconds = 0
+
+    private var mediaRecorder: MediaRecorder? = null
+
+    // 현재 녹음 파일
+    private var currentRecordingFile: File? = null
+
+    // 마지막으로 완료된 녹음 파일
+    private var latestRecordingFile: File? = null
+
     private val handler = Handler(Looper.getMainLooper())
 
+    // 마이크 권한 요청
+    private val requestPermission =
+        registerForActivityResult(
+            ActivityResultContracts.RequestPermission()
+        ) { granted ->
+
+            if (granted) {
+                startRecording()
+            } else {
+                Toast.makeText(
+                    this,
+                    "마이크 권한이 필요합니다.",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+
+    // 녹음 시간 표시
     private val timerRunnable = object : Runnable {
         override fun run() {
             seconds++
+
             val minutes = seconds / 60
             val secs = seconds % 60
-            timerText.text = String.format("%02d:%02d", minutes, secs)
+
+            timerText.text = String.format(
+                Locale.getDefault(),
+                "%02d:%02d",
+                minutes,
+                secs
+            )
+
             handler.postDelayed(this, 1000)
         }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_consultation_record)
-        window.statusBarColor = android.graphics.Color.parseColor("#3D4B8C")
 
+        setContentView(R.layout.activity_consultation_record)
+
+        window.statusBarColor =
+            android.graphics.Color.parseColor("#3D4B8C")
+
+        // UI 연결
         timerText = findViewById(R.id.timerText)
         guideText = findViewById(R.id.guideText)
         recBadge = findViewById(R.id.recBadge)
         recordStatusText = findViewById(R.id.recordStatusText)
+
         btnMic = findViewById(R.id.btnMic)
         btnDone = findViewById(R.id.btnDone)
         btnBack = findViewById(R.id.btnBack)
         btnHistory = findViewById(R.id.btnHistory)
+
         doneButtonRow = findViewById(R.id.doneButtonRow)
         btnRetry = findViewById(R.id.btnRetry)
         btnSummary = findViewById(R.id.btnSummary)
 
-        btnBack.setOnClickListener { finish() }
+        // 뒤로 가기
+        btnBack.setOnClickListener {
+            finish()
+        }
 
+        // 녹음 시작 / 종료
         btnMic.setOnClickListener {
+
             if (isRecording) {
                 showDoneState()
             } else {
-                startRecording()
+                checkMicrophonePermission()
             }
         }
 
+        // 녹음 기록
         btnHistory.setOnClickListener {
-            startActivity(Intent(this, ConsultationHistoryActivity::class.java))
+            startActivity(
+                Intent(this, ConsultationHistoryActivity::class.java)
+            )
         }
 
+        // 다시 녹음
         btnRetry.setOnClickListener {
             resetToIdleState()
         }
 
+        // 진료 요약 화면으로 이동
         btnSummary.setOnClickListener {
-            startActivity(Intent(this, SummaryLoadingActivity::class.java))
 
+            val file = latestRecordingFile
+
+            if (file == null || !file.exists()) {
+                Toast.makeText(
+                    this,
+                    "녹음 파일이 없습니다.",
+                    Toast.LENGTH_SHORT
+                ).show()
+
+                return@setOnClickListener
+            }
+
+            val intent = Intent(
+                this,
+                SummaryLoadingActivity::class.java
+            )
+
+            // 추후 Cloud Run API 연동에 사용할 파일 경로
+            intent.putExtra(
+                "recording_path",
+                file.absolutePath
+            )
+
+            startActivity(intent)
         }
     }
 
-    // 상태 1: 대기 → 상태 2: 녹음 중
-    private fun startRecording() {
-        isRecording = true
-        seconds = 0
+    // 마이크 권한 확인
+    private fun checkMicrophonePermission() {
 
-        recBadge.visibility = View.VISIBLE
-        guideText.text = "중지 하려면 탭하세요"
-        recordStatusText.visibility = View.GONE
-        btnHistory.visibility = View.GONE
-
-        btnMic.background = androidx.core.content.ContextCompat.getDrawable(this, R.drawable.circle_mic_recording_bg)
-
-        handler.post(timerRunnable)
-        // TODO: 실제 오디오 녹음 시작 로직 연결 예정
+        if (
+            ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.RECORD_AUDIO
+            ) == PackageManager.PERMISSION_GRANTED
+        ) {
+            startRecording()
+        } else {
+            requestPermission.launch(
+                Manifest.permission.RECORD_AUDIO
+            )
+        }
     }
 
-    // 상태 2: 녹음 중 → 상태 3: 완료
+    // 녹음 시작
+    private fun startRecording() {
+
+        try {
+
+            // 임시 녹음 파일 저장 폴더
+            val recordingDir = File(cacheDir, "recordings")
+
+            if (!recordingDir.exists()) {
+                recordingDir.mkdirs()
+            }
+
+            // 파일명 생성
+            val timestamp = SimpleDateFormat(
+                "yyyyMMdd_HHmmss",
+                Locale.getDefault()
+            ).format(Date())
+
+            val file = File(
+                recordingDir,
+                "consultation_$timestamp.m4a"
+            )
+
+            // Android 버전에 따른 MediaRecorder 생성
+            val recorder = if (
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+            ) {
+                MediaRecorder(this)
+            } else {
+                @Suppress("DEPRECATION")
+                MediaRecorder()
+            }
+
+            mediaRecorder = recorder
+            currentRecordingFile = file
+
+            // 녹음 설정
+            recorder.apply {
+
+                setAudioSource(
+                    MediaRecorder.AudioSource.MIC
+                )
+
+                setOutputFormat(
+                    MediaRecorder.OutputFormat.MPEG_4
+                )
+
+                setAudioEncoder(
+                    MediaRecorder.AudioEncoder.AAC
+                )
+
+                setAudioSamplingRate(44100)
+                setAudioEncodingBitRate(128000)
+
+                setOutputFile(file.absolutePath)
+
+                prepare()
+                start()
+            }
+
+            mediaRecorder = recorder
+            currentRecordingFile = file
+            latestRecordingFile = null
+
+            isRecording = true
+            seconds = 0
+
+            timerText.text = "00:00"
+
+            // 녹음 중 화면
+            recBadge.visibility = View.VISIBLE
+            guideText.text = "중지하려면 탭하세요"
+
+            recordStatusText.visibility = View.GONE
+            btnHistory.visibility = View.GONE
+
+            btnMic.background =
+                ContextCompat.getDrawable(
+                    this,
+                    R.drawable.circle_mic_recording_bg
+                )
+
+            handler.removeCallbacks(timerRunnable)
+            handler.postDelayed(timerRunnable, 1000)
+
+            Toast.makeText(
+                this,
+                "녹음을 시작합니다.",
+                Toast.LENGTH_SHORT
+            ).show()
+
+        } catch (e: Exception) {
+
+            mediaRecorder?.release()
+            mediaRecorder = null
+
+            currentRecordingFile?.delete()
+            currentRecordingFile = null
+
+            isRecording = false
+
+            Toast.makeText(
+                this,
+                "녹음 시작 실패: ${e.message}",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
+    // 녹음 종료
     private fun showDoneState() {
-        isRecording = false
+
+        if (!isRecording) return
+
         handler.removeCallbacks(timerRunnable)
 
-        recBadge.visibility = View.GONE
-        guideText.text = "녹음 완료"
+        var success = false
 
-        btnMic.visibility = View.GONE
-        btnDone.visibility = View.VISIBLE
-        doneButtonRow.visibility = View.VISIBLE
-        recordStatusText.visibility = View.GONE
+        try {
 
-        // TODO: 실제 오디오 녹음 종료 로직 연결 예정
+            mediaRecorder?.stop()
+            success = true
+
+        } catch (e: RuntimeException) {
+
+            Toast.makeText(
+                this,
+                "녹음 시간이 너무 짧거나 녹음 종료에 실패했습니다.",
+                Toast.LENGTH_LONG
+            ).show()
+
+        } finally {
+
+            mediaRecorder?.release()
+            mediaRecorder = null
+
+            isRecording = false
+        }
+
+        if (success) {
+
+            latestRecordingFile = currentRecordingFile
+
+            guideText.text = "녹음 완료"
+
+            recBadge.visibility = View.GONE
+
+            btnMic.visibility = View.GONE
+            btnDone.visibility = View.VISIBLE
+            doneButtonRow.visibility = View.VISIBLE
+
+            recordStatusText.visibility = View.GONE
+
+            Toast.makeText(
+                this,
+                "녹음 파일이 저장되었습니다.",
+                Toast.LENGTH_SHORT
+            ).show()
+
+        } else {
+
+            currentRecordingFile?.delete()
+            currentRecordingFile = null
+
+            resetToIdleState()
+        }
     }
 
-    // 상태 3: 완료 → 상태 1: 대기 (다시 녹음)
+    // 다시 녹음할 수 있도록 초기화
     private fun resetToIdleState() {
+
+        handler.removeCallbacks(timerRunnable)
+
         seconds = 0
         timerText.text = "00:00"
 
+        isRecording = false
+
         guideText.text = "녹음 시작 버튼을 눌러주세요"
+
+        recBadge.visibility = View.GONE
+
         btnMic.visibility = View.VISIBLE
-        btnMic.background = androidx.core.content.ContextCompat.getDrawable(this, R.drawable.circle_mic_bg)
+
+        btnMic.background =
+            ContextCompat.getDrawable(
+                this,
+                R.drawable.circle_mic_bg
+            )
+
         btnDone.visibility = View.GONE
         doneButtonRow.visibility = View.GONE
+
         recordStatusText.visibility = View.VISIBLE
         recordStatusText.text = "녹음 시작"
+
         btnHistory.visibility = View.VISIBLE
     }
 
     override fun onDestroy() {
         super.onDestroy()
+
         handler.removeCallbacks(timerRunnable)
+
+        // 화면이 종료될 때 녹음 중이었다면 정리
+        if (isRecording) {
+
+            try {
+                mediaRecorder?.stop()
+            } catch (e: RuntimeException) {
+                currentRecordingFile?.delete()
+            }
+
+            mediaRecorder?.release()
+            mediaRecorder = null
+
+            isRecording = false
+        }
     }
 }
