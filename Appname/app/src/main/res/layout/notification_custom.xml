@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:padding="8dp"
+    android:background="@android:color/white">
+
+    <!-- 상단 텍스트 영역 -->
+    <TextView
+        android:id="@+id/tvTitle"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="💊 복약 알람"
+        android:textStyle="bold"
+        android:textSize="14sp"
+        android:textColor="@android:color/black" />
+
+    <TextView
+        android:id="@+id/tvMessage"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="복용해 주세요!"
+        android:textSize="13sp"
+        android:layout_marginTop="2dp"
+        android:textColor="@android:color/darker_gray" />
+
+    <!-- 4개의 버튼을 가로로 균등하게 배치 -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:layout_marginTop="6dp"
+        android:gravity="center"
+        android:weightSum="4">
+
+        <Button
+            android:id="@+id/btnComplete"
+            android:layout_width="0dp"
+            android:layout_height="36dp"
+            android:layout_weight="1"
+            android:text="복용완료"
+            android:textSize="10sp"
+            android:paddingLeft="2dp"
+            android:paddingRight="2dp"
+            android:singleLine="true" />
+
+        <Button
+            android:id="@+id/btnSnooze10"
+            android:layout_width="0dp"
+            android:layout_height="36dp"
+            android:layout_weight="1"
+            android:text="10분 뒤 알림"
+            android:textSize="9.5sp"
+            android:paddingLeft="1dp"
+            android:paddingRight="1dp"
+            android:singleLine="true" />
+
+        <Button
+            android:id="@+id/btnSnooze30"
+            android:layout_width="0dp"
+            android:layout_height="36dp"
+            android:layout_weight="1"
+            android:text="30분 뒤 알림"
+            android:textSize="9.5sp"
+            android:paddingLeft="1dp"
+            android:paddingRight="1dp"
+            android:singleLine="true" />
+
+        <Button
+            android:id="@+id/btnSkip"
+            android:layout_width="0dp"
+            android:layout_height="36dp"
+            android:layout_weight="1"
+            android:text="건너뛰기"
+            android:textSize="10sp"
+            android:paddingLeft="2dp"
+            android:paddingRight="2dp"
+            android:singleLine="true" />
+    </LinearLayout>
+</LinearLayout>
