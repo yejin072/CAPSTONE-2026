@@ -8,22 +8,11 @@
     android:padding="16dp"
     android:layout_marginBottom="12dp">
 
-    <!-- 번호 원 -->
-    <TextView
-        android:id="@+id/numberCircle"
-        android:layout_width="36dp"
-        android:layout_height="36dp"
-        android:background="@drawable/circle_number_bg"
-        android:gravity="center"
-        android:text="1"
-        android:textColor="@android:color/white"
-        android:textStyle="bold" />
-
+    <!-- 가운데: 약 이름 및 시간 (숫자 원 제거로 인해 weight 유지) -->
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_weight="1"
-        android:layout_marginStart="12dp"
         android:orientation="vertical">
 
         <TextView
@@ -31,8 +20,8 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="클로드페니라민"
-            android:textColor="#1A1A1A"
-            android:textSize="16sp"
+            android:textColor="#3B59BA"
+            android:textSize="18sp"
             android:textStyle="bold" />
 
         <TextView
@@ -40,16 +29,22 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:text="3회 / 7일"
-            android:textColor="#888888"
-            android:textSize="13sp" />
+            android:text="오후 03:00"
+            android:textColor="#666666"
+            android:textSize="14sp" />
     </LinearLayout>
 
+    <!-- 오른쪽 상태 버튼 (예정 / 종료 / 건너뛰기 등) -->
     <TextView
+        android:id="@+id/tvStatusButton"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="›"
-        android:textColor="#CCCCCC"
-        android:textSize="24sp" />
+        android:background="@drawable/bg_status_expected"
+        android:paddingHorizontal="20dp"
+        android:paddingVertical="8dp"
+        android:text="예정"
+        android:textColor="#D38181"
+        android:textSize="14sp"
+        android:textStyle="bold" />
 
 </LinearLayout>

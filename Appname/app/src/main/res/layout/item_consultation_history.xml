@@ -7,49 +7,60 @@
     android:padding="16dp"
     android:layout_marginBottom="12dp">
 
-    <LinearLayout
-        android:layout_width="match_parent"
+    <!-- 상단: 날짜만 깔끔하게 배치 -->
+    <TextView
+        android:id="@+id/dateText"
+        android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:gravity="center_vertical">
+        android:text="2026.01.01 (목)"
+        android:textColor="#888888"
+        android:textSize="13sp" />
 
-        <TextView
-            android:id="@+id/dateText"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="2026.01.01 (목)"
-            android:textColor="#888888"
-            android:textSize="13sp" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="›"
-            android:textColor="#CCCCCC"
-            android:textSize="20sp" />
-    </LinearLayout>
-
+    <!-- 중단: 진료 상담 제목 -->
     <TextView
         android:id="@+id/titleText"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
+        android:layout_marginTop="6dp"
         android:text="감기 증상 상담"
         android:textColor="#1A1A1A"
         android:textSize="17sp"
         android:textStyle="bold" />
 
-    <TextView
-        android:id="@+id/tagText"
-        android:layout_width="wrap_content"
+    <!-- 하단: 태그와 삭제 버튼을 가로로 배치 (오른쪽에 삭제 버튼 위치) -->
+    <LinearLayout
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:orientation="horizontal"
         android:layout_marginTop="10dp"
-        android:background="@drawable/tag_badge_bg"
-        android:paddingHorizontal="10dp"
-        android:paddingVertical="4dp"
-        android:text="7일 뒤 내원 권고"
-        android:textColor="#3D4B8C"
-        android:textSize="12sp" />
+        android:gravity="center_vertical">
+
+        <TextView
+            android:id="@+id/tagText"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/tag_badge_bg"
+            android:paddingHorizontal="12dp"
+            android:paddingVertical="4dp"
+            android:text="7일 뒤 내원 권고"
+            android:textColor="#3D4B8C"
+            android:textSize="12sp" />
+
+        <!-- 빈 공간을 밀어내어 삭제 버튼을 맨 오른쪽 끝으로 보냄 -->
+        <View
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
+
+        <ImageButton
+            android:id="@+id/btnDelete"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:src="@android:drawable/ic_menu_delete"
+            android:contentDescription="상담 기록 삭제"
+            android:tint="#888888" />
+
+    </LinearLayout>
 
 </LinearLayout>

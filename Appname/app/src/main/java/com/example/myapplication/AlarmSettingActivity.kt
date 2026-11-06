@@ -19,13 +19,13 @@ class AlarmSettingActivity : AppCompatActivity() {
         val groupList = listOf(
             AlarmMedicineGroup(
                 name = "클로드페니라민",
-                frequency = 3,
-                times = mutableListOf("08:00", "13:00", "19:00")
+                frequency = 1,
+                times = mutableListOf("09:00")
             ),
             AlarmMedicineGroup(
                 name = "아세트아미노펜",
-                frequency = 3,
-                times = mutableListOf("08:00", "13:00", "19:00")
+                frequency = 1,
+                times = mutableListOf("09:00")
             )
         )
 

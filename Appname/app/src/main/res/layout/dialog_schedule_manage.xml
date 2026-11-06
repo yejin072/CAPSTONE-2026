@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:background="@drawable/rounded_white_box"
+    android:padding="24dp">
+
+    <!-- 팝업 제목 (굵게 강조) -->
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="일정 관리"
+        android:textSize="18sp"
+        android:textStyle="bold"
+        android:textColor="#1A1A1A"
+        android:layout_marginBottom="16dp" />
+
+    <!-- 1. 일정 수정하기 -->
+    <TextView
+        android:id="@+id/btnEditSchedule"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="일정 수정하기"
+        android:textSize="15sp"
+        android:textColor="#333333"
+        android:textStyle="normal"
+        android:drawableEnd="@android:drawable/ic_menu_edit"
+        android:drawableTint="#3B59BA"
+        android:drawablePadding="12dp"
+        android:gravity="center_vertical"
+        android:paddingVertical="12dp"
+        android:background="?attr/selectableItemBackground" />
+
+    <!-- 2. 현재 시간 일정만 삭제 -->
+    <TextView
+        android:id="@+id/btnDeleteSpecificAlarm"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="현재 시간 일정만 삭제"
+        android:textSize="15sp"
+        android:textColor="#333333"
+        android:textStyle="normal"
+        android:drawableEnd="@android:drawable/ic_menu_recent_history"
+        android:drawableTint="#555555"
+        android:drawablePadding="12dp"
+        android:gravity="center_vertical"
+        android:paddingVertical="12dp"
+        android:background="?attr/selectableItemBackground" />
+
+    <!-- 3. 전체 일정 삭제 -->
+    <TextView
+        android:id="@+id/btnDeleteEntireSchedule"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="전체 일정 삭제"
+        android:textSize="15sp"
+        android:textColor="#333333"
+        android:textStyle="normal"
+        android:drawableEnd="@android:drawable/ic_menu_delete"
+        android:drawableTint="#E53935"
+        android:drawablePadding="12dp"
+        android:gravity="center_vertical"
+        android:paddingVertical="12dp"
+        android:background="?attr/selectableItemBackground" />
+
+</LinearLayout>

@@ -45,7 +45,7 @@
             android:id="@+id/dateText"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text=" 2026.01.01 (목)"
+            android:text="2026.01.01 (목)"
             android:textColor="#1A1A1A"
             android:textSize="14sp" />
 
@@ -68,10 +68,10 @@
 
             <TextView
                 android:id="@+id/summaryContent"
-                android:layout_width="wrap_content"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:text="• 감기 증상 (인후통, 기침)\n• 충분한 휴식, 수분섭취 필요\n• 7일 뒤 내원요망"
+                android:text="상담 내용을 불러오는 중입니다..."
                 android:textColor="#333333"
                 android:textSize="14sp"
                 android:lineSpacingExtra="4dp" />
@@ -90,37 +90,20 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text=" 의사 권고 일정 (AI 감지)"
+                android:text="의사 권고 일정 (AI 감지)"
                 android:textColor="#1A1A1A"
                 android:textSize="15sp"
                 android:textStyle="bold" />
 
-            <LinearLayout
+            <!-- 🎯 false를 유발하던 불필요한 뷰들을 모두 제거하고 깔끔한 단일 뷰로 교체 -->
+            <TextView
+                android:id="@+id/recommendedDateText"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
-                android:orientation="horizontal"
-                android:gravity="center_vertical">
-
-                <TextView
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="• 7일 뒤 다시 내원"
-                    android:textColor="#333333"
-                    android:textSize="14sp" />
-
-                <TextView
-                    android:id="@+id/recommendedDateText"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:background="@drawable/guide_frame_border"
-                    android:paddingHorizontal="10dp"
-                    android:paddingVertical="4dp"
-                    android:text="2026.01.08"
-                    android:textColor="#6741D9"
-                    android:textSize="13sp" />
-            </LinearLayout>
+                android:text="2주 뒤 내원 권고"
+                android:textColor="#333333"
+                android:textSize="14sp" />
 
             <Button
                 android:id="@+id/btnRegisterSchedule"
