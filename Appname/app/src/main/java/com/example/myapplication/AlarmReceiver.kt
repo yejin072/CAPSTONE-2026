@@ -23,7 +23,7 @@ import java.util.Locale
 class AlarmReceiver : BroadcastReceiver() {
 
     companion object {
-        const val ACTION_ALARM = "ACTION_ALARM"
+        const val ACTION_ALARM = "com.example.myapplication.ACTION_ALARM"
 
         private const val ACTION_AUTO_DISMISS = "ACTION_AUTO_DISMISS"
         private const val ACTION_COMPLETE = "ACTION_COMPLETE"
@@ -31,19 +31,18 @@ class AlarmReceiver : BroadcastReceiver() {
         private const val ACTION_SNOOZE_10 = "ACTION_SNOOZE_10"
         private const val ACTION_SNOOZE_30 = "ACTION_SNOOZE_30"
 
-        // 🎯 오타 및 줄바꿈 수정 (30분 자동 닫힘 설정 등 예시 값: 30 * 60 * 1000L)
-        private const val AUTO_DISMISS_DELAY = 30 * 60 * 1000L
+        // 🎯 오류 수정 완료 (한 줄로 깔끔하게 선언)
+        private const val AUTO_DISMISS_DELAY = 30 * 60 * 1000L // 30분 후 자동 닫힘
 
         private const val PREFS_NAME = "SchedulePrefs"
         private const val KEY_AUTO_DISMISS_START = "auto_dismiss_start_"
-
         private const val CHANNEL_ID = "MEDICINE_CHANNEL_ID"
     }
 
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action
 
-        val medicineName = intent.getStringExtra("medicine_name") ?: ""
+        val medicineName = intent.getStringExtra("medicine_name") ?: "약"
         val timeStr = intent.getStringExtra("medicine_time") ?: ""
         val notificationId = intent.getIntExtra("notification_id", 0)
         val medicineType = intent.getStringExtra("medicine_type") ?: "medicine"
@@ -54,7 +53,7 @@ class AlarmReceiver : BroadcastReceiver() {
         val scheduleMonth = intent.getIntExtra("schedule_month", Calendar.getInstance().get(Calendar.MONTH) + 1)
         val scheduleDay = intent.getIntExtra("schedule_day", Calendar.getInstance().get(Calendar.DAY_OF_MONTH))
 
-        val baseId = notificationId * 100
+        val baseId = if (notificationId != 0) notificationId * 100 else 1000
 
         if (action == ACTION_AUTO_DISMISS) {
             handleAutoDismiss(context, notificationId)
@@ -63,28 +62,31 @@ class AlarmReceiver : BroadcastReceiver() {
 
         val db = FirebaseFirestore.getInstance()
         val docRef = if (documentId.isNotEmpty()) db.collection("medicationsSchedules").document(documentId) else null
-        val oldStatusKey = "status_${timeStr.replace(":", "_").replace(" ", "_")}"
+        val oldStatusKey = if (timeStr.isNotEmpty()) "status_${timeStr.replace(":", "_").replace(" ", "_")}" else ""
 
         if (action == ACTION_COMPLETE) {
             cancelAutoDismiss(context, notificationId)
-            docRef?.set(mapOf(oldStatusKey to "COMPLETED"), com.google.firebase.firestore.SetOptions.merge())
+            if (oldStatusKey.isNotEmpty()) {
+                docRef?.set(mapOf(oldStatusKey to "COMPLETED"), com.google.firebase.firestore.SetOptions.merge())
+            }
             NotificationManagerCompat.from(context).cancel(notificationId)
             return
         }
 
         if (action == ACTION_SKIP) {
             cancelAutoDismiss(context, notificationId)
-            docRef?.set(mapOf(oldStatusKey to "SKIPPED"), com.google.firebase.firestore.SetOptions.merge())
+            if (oldStatusKey.isNotEmpty()) {
+                docRef?.set(mapOf(oldStatusKey to "SKIPPED"), com.google.firebase.firestore.SetOptions.merge())
+            }
             NotificationManagerCompat.from(context).cancel(notificationId)
             return
         }
 
-        // 10분 / 30분 다시 알림 (스누즈)
+        // 10분 / 30분 다시 알림 (스누즈) 처리
         if (action == ACTION_SNOOZE_10 || action == ACTION_SNOOZE_30) {
             cancelAutoDismiss(context, notificationId)
 
             val delayMinutes = if (action == ACTION_SNOOZE_10) 10 else 30
-
             val delayedCal = Calendar.getInstance().apply {
                 add(Calendar.MINUTE, delayMinutes)
                 set(Calendar.SECOND, 0)
@@ -108,7 +110,7 @@ class AlarmReceiver : BroadcastReceiver() {
             val delayedTimeStr = String.format(Locale.KOREA, "%s %02d:%02d", amPm, hour12, dMinute)
             val newStatusKey = "status_${delayedTimeStr.replace(":", "_").replace(" ", "_")}"
 
-            if (docRef != null) {
+            if (docRef != null && oldStatusKey.isNotEmpty()) {
                 docRef.get().addOnSuccessListener { documentSnapshot ->
                     if (documentSnapshot.exists()) {
                         val rawList = documentSnapshot.get("alarms") as? List<*>
@@ -161,6 +163,7 @@ class AlarmReceiver : BroadcastReceiver() {
             return
         }
 
+        // 일반 알람 수신 시 알림 표시
         showMedicineNotification(
             context = context,
             medicineName = medicineName,
@@ -171,7 +174,7 @@ class AlarmReceiver : BroadcastReceiver() {
             year = scheduleYear,
             month = scheduleMonth,
             day = scheduleDay,
-            notificationId = notificationId,
+            notificationId = if (notificationId != 0) notificationId else 1,
             baseId = baseId
         )
     }
@@ -238,7 +241,7 @@ class AlarmReceiver : BroadcastReceiver() {
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setContentIntent(contentPendingIntent)
-            .setFullScreenIntent(contentPendingIntent, true) // 전체 화면 팝업 인텐트
+            .setFullScreenIntent(contentPendingIntent, true)
             .setAutoCancel(true)
             .setDefaults(NotificationCompat.DEFAULT_ALL)
             .build()
