@@ -16,8 +16,8 @@ class AlarmRegisteredActivity : AppCompatActivity() {
 
         // 임시 테스트 데이터 (나중에 실제 등록된 약 정보로 교체)
         val medicineList = listOf(
-            Medicine(name = "클로드페니라민", frequency = 3, days = 7),
-            Medicine(name = "아세트아미노펜", frequency = 3, days = 7)
+            Medicine(name = "클로드페니라민", frequency = 1, days = 7),
+            Medicine(name = "아세트아미노펜", frequency = 1, days = 7)
         )
 
         val container = findViewById<LinearLayout>(R.id.registeredMedicineContainer)

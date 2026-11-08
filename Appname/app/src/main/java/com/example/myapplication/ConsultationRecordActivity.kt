@@ -1,4 +1,3 @@
-
 package com.example.myapplication
 
 import android.Manifest
@@ -7,9 +6,9 @@ import android.content.pm.PackageManager
 import android.media.MediaRecorder
 import android.os.Build
 import android.os.Bundle
-import android.os.Environment
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import android.view.View
 import android.widget.Button
 import android.widget.ImageButton
@@ -90,7 +89,6 @@ class ConsultationRecordActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
         setContentView(R.layout.activity_consultation_record)
 
         window.statusBarColor =
@@ -118,7 +116,6 @@ class ConsultationRecordActivity : AppCompatActivity() {
 
         // 녹음 시작 / 종료
         btnMic.setOnClickListener {
-
             if (isRecording) {
                 showDoneState()
             } else {
@@ -135,6 +132,7 @@ class ConsultationRecordActivity : AppCompatActivity() {
 
         // 다시 녹음
         btnRetry.setOnClickListener {
+            deleteTempAudioFile()
             resetToIdleState()
         }
 
@@ -158,7 +156,6 @@ class ConsultationRecordActivity : AppCompatActivity() {
                 SummaryLoadingActivity::class.java
             )
 
-            // 추후 Cloud Run API 연동에 사용할 파일 경로
             intent.putExtra(
                 "recording_path",
                 file.absolutePath
@@ -218,15 +215,12 @@ class ConsultationRecordActivity : AppCompatActivity() {
                 MediaRecorder()
             }
 
-            mediaRecorder = recorder
             currentRecordingFile = file
 
             // 녹음 설정
             recorder.apply {
 
-                setAudioSource(
-                    MediaRecorder.AudioSource.MIC
-                )
+                setAudioSource(MediaRecorder.AudioSource.MIC)
 
                 setOutputFormat(
                     MediaRecorder.OutputFormat.MPEG_4
@@ -246,7 +240,6 @@ class ConsultationRecordActivity : AppCompatActivity() {
             }
 
             mediaRecorder = recorder
-            currentRecordingFile = file
             latestRecordingFile = null
 
             isRecording = true
@@ -286,6 +279,8 @@ class ConsultationRecordActivity : AppCompatActivity() {
 
             isRecording = false
 
+            Log.e("ConsultationRecord", "녹음 시작 실패", e)
+
             Toast.makeText(
                 this,
                 "녹음 시작 실패: ${e.message}",
@@ -294,7 +289,7 @@ class ConsultationRecordActivity : AppCompatActivity() {
         }
     }
 
-    // 녹음 종료
+    // 녹음 종료 및 완료 화면 표시
     private fun showDoneState() {
 
         if (!isRecording) return
@@ -310,9 +305,11 @@ class ConsultationRecordActivity : AppCompatActivity() {
 
         } catch (e: RuntimeException) {
 
+            Log.e("ConsultationRecord", "녹음 종료 실패", e)
+
             Toast.makeText(
                 this,
-                "녹음 시간이 너무 짧거나 녹음 종료에 실패했습니다.",
+                "녹음 종료에 실패했습니다.",
                 Toast.LENGTH_LONG
             ).show()
 
@@ -382,6 +379,24 @@ class ConsultationRecordActivity : AppCompatActivity() {
         recordStatusText.text = "녹음 시작"
 
         btnHistory.visibility = View.VISIBLE
+
+        currentRecordingFile = null
+        latestRecordingFile = null
+    }
+
+    // 임시 녹음 파일 삭제
+    private fun deleteTempAudioFile() {
+
+        currentRecordingFile?.let {
+            if (it.exists()) it.delete()
+        }
+
+        latestRecordingFile?.let {
+            if (it.exists()) it.delete()
+        }
+
+        currentRecordingFile = null
+        latestRecordingFile = null
     }
 
     override fun onDestroy() {
@@ -389,7 +404,7 @@ class ConsultationRecordActivity : AppCompatActivity() {
 
         handler.removeCallbacks(timerRunnable)
 
-        // 화면이 종료될 때 녹음 중이었다면 정리
+        // 화면 종료 시 녹음 중이었다면 정리
         if (isRecording) {
 
             try {

@@ -111,7 +111,9 @@
                         android:layout_marginTop="12dp"
                         android:layout_marginBottom="12dp">
 
+                        <!-- 🎯 복용률 수치 텍스트뷰 ID 부여 -->
                         <TextView
+                            android:id="@+id/tvMyInfoRate"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="0"
@@ -129,7 +131,9 @@
                             android:layout_marginBottom="10dp" />
                     </LinearLayout>
 
+                    <!-- 🎯 프로그레스바 ID 부여 -->
                     <ProgressBar
+                        android:id="@+id/progressBarMyInfo"
                         android:layout_width="match_parent"
                         android:layout_height="12dp"
                         style="?android:attr/progressBarStyleHorizontal"

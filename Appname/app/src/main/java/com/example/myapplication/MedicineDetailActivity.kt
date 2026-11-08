@@ -32,9 +32,7 @@ class MedicineDetailActivity : AppCompatActivity() {
 
     // 임시로 관리하는 시간 리스트 (오전/오후, 시:분)
     private val timeList = mutableListOf(
-        Pair("오전", "8:00"),
-        Pair("오후", "1:00"),
-        Pair("오후", "7:00")
+        Pair("오전", "9:00")
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {

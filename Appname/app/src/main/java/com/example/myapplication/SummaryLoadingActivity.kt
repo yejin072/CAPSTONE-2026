@@ -3,15 +3,22 @@ package com.example.myapplication
 
 import android.content.Intent
 import android.os.Bundle
+import android.util.Log
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.launch
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.RequestBody.Companion.asRequestBody
 import org.json.JSONObject
 import java.io.File
-import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class SummaryLoadingActivity : AppCompatActivity() {
 
@@ -29,6 +36,7 @@ class SummaryLoadingActivity : AppCompatActivity() {
         uploadAudio()
     }
 
+    // 녹음 파일을 서버에 전송하고 Firebase에 저장
     private fun uploadAudio() {
 
         val path = recordingPath
@@ -40,15 +48,15 @@ class SummaryLoadingActivity : AppCompatActivity() {
 
         val audioFile = File(path)
 
-        if (!audioFile.exists()) {
-            showError("녹음 파일이 존재하지 않습니다.")
+        if (!audioFile.exists() || audioFile.length() == 0L) {
+            showError("녹음 파일이 존재하지 않거나 비어 있습니다.")
             return
         }
 
         lifecycleScope.launch {
 
             try {
-                // 녹음 파일을 multipart 형식으로 변환
+
                 val requestBody = audioFile.asRequestBody(
                     "audio/mp4".toMediaType()
                 )
@@ -59,13 +67,14 @@ class SummaryLoadingActivity : AppCompatActivity() {
                     requestBody
                 )
 
-                // Cloud Run 서버에 녹음 파일 전송
-                // 서버에 전송을 시작하는 시각 기록
+                // 서버 전송 시작 시각
                 val sentAt = System.currentTimeMillis()
 
+                // Cloud Run 서버 전송
                 val response = RetrofitClient.sttApi.sendAudio(filePart)
 
                 if (!response.isSuccessful) {
+
                     val errorMessage =
                         response.errorBody()?.string()
                             ?: "서버 요청 실패 (${response.code()})"
@@ -76,7 +85,6 @@ class SummaryLoadingActivity : AppCompatActivity() {
                 val responseBody = response.body()?.string()
                     ?: throw Exception("서버 응답이 비어 있습니다.")
 
-                // 서버 응답 JSON 파싱
                 val resultJson = JSONObject(responseBody)
 
                 val analysis = resultJson.optJSONObject("analysis")
@@ -86,24 +94,19 @@ class SummaryLoadingActivity : AppCompatActivity() {
                     throw Exception("AI 분석 과정에서 오류가 발생했습니다.")
                 }
 
-                // 결과 화면으로 분석 데이터 전달
-                val resultIntent = Intent(
-                    this@SummaryLoadingActivity,
-                    SummaryResultActivity::class.java
-                ).apply {
-                    putExtra("analysis_json", analysis.toString())
-                    putExtra(
-                        "transcript",
-                        resultJson.optString("transcript"))
+                val transcript = resultJson.optString("transcript", "")
 
-                    // 서버 전송 시각 전달
-                    putExtra("sent_at", sentAt)
-                }
-
-                startActivity(resultIntent)
-                finish()
+                // Firebase 저장
+                saveSummaryToFirebase(
+                    analysis = analysis,
+                    transcript = transcript,
+                    sentAt = sentAt
+                )
 
             } catch (e: Exception) {
+
+                Log.e("SummaryLoading", "AI 분석 실패", e)
+
                 showError(
                     e.message ?: "서버 통신 중 오류가 발생했습니다."
                 )
@@ -111,7 +114,128 @@ class SummaryLoadingActivity : AppCompatActivity() {
         }
     }
 
+    // Firestore 저장
+    private fun saveSummaryToFirebase(
+        analysis: JSONObject,
+        transcript: String,
+        sentAt: Long
+    ) {
+
+        val db = FirebaseFirestore.getInstance()
+
+        // 현재 로그인 사용자 UID
+        val userId = FirebaseAuth.getInstance()
+            .currentUser?.uid
+
+        // 다음 방문 정보는 서버 응답을 그대로 사용
+        val followUp = analysis.optJSONObject("follow_up")
+
+        val followUpDate = followUp?.optString("date", "") ?: ""
+
+        val appointmentTitle =
+            followUp?.optString("appointment_title", "") ?: ""
+
+        val diagnosisArray = analysis.optJSONArray("diagnosis")
+
+        val diagnosisName = if (
+            diagnosisArray != null && diagnosisArray.length() > 0
+        ) {
+            diagnosisArray.optString(0)
+        } else {
+            ""
+        }
+
+        val title = if (diagnosisName.isNotBlank()) {
+            "$diagnosisName 진료"
+        } else {
+            "외래 진료 및 상담"
+        }
+
+        val summary = analysis.optString("summary", "")
+
+        val summaryData = hashMapOf<String, Any>(
+            "userId" to (userId ?: ""),
+            "visitDate" to SimpleDateFormat(
+                "yyyy-MM-dd",
+                Locale.KOREA
+            ).format(Date(sentAt)),
+            "title" to title,
+            "summary" to summary,
+            "recommendation" to (
+                followUp?.optString("raw_expression", "") ?: ""
+            ),
+            "followUpDate" to followUpDate,
+            "appointmentTitle" to appointmentTitle,
+            "transcript" to transcript,
+            "analysisJson" to analysis.toString(),
+            "sentAt" to sentAt,
+            "createdAt" to FieldValue.serverTimestamp()
+        )
+
+        db.collection("visitSummaries")
+            .add(summaryData)
+            .addOnSuccessListener { documentReference ->
+
+                Log.d(
+                    "SummaryLoading",
+                    "상담 요약 저장 성공: ${documentReference.id}"
+                )
+
+                moveToResult(
+                    analysis = analysis,
+                    transcript = transcript,
+                    sentAt = sentAt,
+                    documentId = documentReference.id
+                )
+            }
+            .addOnFailureListener { e ->
+
+                Log.e(
+                    "SummaryLoading",
+                    "상담 요약 저장 실패",
+                    e
+                )
+
+                // 저장에 실패해도 분석 결과는 사용자에게 표시
+                moveToResult(
+                    analysis = analysis,
+                    transcript = transcript,
+                    sentAt = sentAt,
+                    documentId = null
+                )
+            }
+    }
+
+    // 결과 화면으로 이동
+    private fun moveToResult(
+        analysis: JSONObject,
+        transcript: String,
+        sentAt: Long,
+        documentId: String?
+    ) {
+
+        val resultIntent = Intent(
+            this,
+            SummaryResultActivity::class.java
+        ).apply {
+
+            putExtra("analysis_json", analysis.toString())
+            putExtra("transcript", transcript)
+            putExtra("sent_at", sentAt)
+
+            if (documentId != null) {
+                putExtra("documentId", documentId)
+            }
+        }
+
+        startActivity(resultIntent)
+        finish()
+    }
+
+    // 오류 안내
     private fun showError(message: String) {
+
+        if (isFinishing || isDestroyed) return
 
         AlertDialog.Builder(this)
             .setTitle("AI 요약 실패")

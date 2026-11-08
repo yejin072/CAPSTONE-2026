@@ -1,6 +1,7 @@
 
 package com.example.myapplication
 
+import android.content.Intent
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
@@ -8,6 +9,7 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import com.google.firebase.firestore.FirebaseFirestore
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -21,6 +23,7 @@ class SummaryResultActivity : AppCompatActivity() {
 
     private var followUpDate = ""
     private var followUpTitle = ""
+    private var documentId: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -29,27 +32,109 @@ class SummaryResultActivity : AppCompatActivity() {
         detailsContainer = findViewById(R.id.detailsContainer)
         followUpCard = findViewById(R.id.followUpCard)
 
+        documentId = intent.getStringExtra("documentId")
+
         val analysisJson = intent.getStringExtra("analysis_json")
+        val sentAt = intent.getLongExtra(
+            "sent_at",
+            System.currentTimeMillis()
+        )
 
-        val sentAt = intent.getLongExtra("sent_at", System.currentTimeMillis())
-
+        // 상담 전송 시각 표시
         findViewById<TextView>(R.id.dateText).text =
             SimpleDateFormat(
                 "yyyy.MM.dd E  a h시 mm분",
                 Locale.KOREAN
             ).format(Date(sentAt))
 
+        // 뒤로 가기
         findViewById<View>(R.id.btnBack).setOnClickListener {
             finish()
         }
 
-        if (analysisJson.isNullOrBlank()) {
+        // 다음 진료 일정 등록
+        findViewById<Button>(R.id.btnRegisterSchedule)
+            .setOnClickListener {
+
+                if (followUpDate.isBlank()) {
+                    showError("등록할 다음 진료 일정이 없습니다.")
+                    return@setOnClickListener
+                }
+
+                val intent = Intent(
+                    this,
+                    ScheduleRegisteredActivity::class.java
+                ).apply {
+                    putExtra("date", followUpDate)
+                    putExtra("appointment_title", followUpTitle)
+                }
+
+                startActivity(intent)
+            }
+
+        // 전달받은 분석 결과 우선 사용
+        if (!analysisJson.isNullOrBlank()) {
+            renderAnalysis(analysisJson)
+        } else {
+            // 전달받은 결과가 없을 때 Firestore에서 불러오기
+            loadSummaryFromFirebase()
+        }
+    }
+
+    // Firestore에서 진료 기록 불러오기
+    private fun loadSummaryFromFirebase() {
+
+        val id = documentId
+
+        if (id.isNullOrBlank()) {
             showError("진료 분석 결과를 불러오지 못했습니다.")
             followUpCard.visibility = View.GONE
             return
         }
 
+        FirebaseFirestore.getInstance()
+            .collection("visitSummaries")
+            .document(id)
+            .get()
+            .addOnSuccessListener { document ->
+
+                if (!document.exists()) {
+                    showError("저장된 진료 기록이 없습니다.")
+                    followUpCard.visibility = View.GONE
+                    return@addOnSuccessListener
+                }
+
+                val analysisJson =
+                    document.getString("analysisJson")
+
+                if (!analysisJson.isNullOrBlank()) {
+                    renderAnalysis(analysisJson)
+                } else {
+                    showError("저장된 분석 데이터가 없습니다.")
+                    followUpCard.visibility = View.GONE
+                }
+
+                val sentAt = document.getLong("sentAt")
+
+                if (sentAt != null) {
+                    findViewById<TextView>(R.id.dateText).text =
+                        SimpleDateFormat(
+                            "yyyy.MM.dd E  a h시 mm분",
+                            Locale.KOREAN
+                        ).format(Date(sentAt))
+                }
+            }
+            .addOnFailureListener {
+                showError("진료 기록을 불러오는 중 오류가 발생했습니다.")
+                followUpCard.visibility = View.GONE
+            }
+    }
+
+    // AI 분석 결과 화면 표시
+    private fun renderAnalysis(analysisJson: String) {
+
         try {
+
             val analysis = JSONObject(analysisJson)
 
             // 서버 내부 오류 확인
@@ -59,43 +144,56 @@ class SummaryResultActivity : AppCompatActivity() {
                 return
             }
 
-            // 진료 내용 표시
-            addSection("주요 증상", analysis.optJSONArray("symptoms"))
-            addSection("진단", analysis.optJSONArray("diagnosis"))
-            addSection("처방 약물", analysis.optJSONArray("medications"))
-            addSection("의사 안내", analysis.optJSONArray("doctor_instructions"))
-            addSection("주의사항", analysis.optJSONArray("precautions"))
+            // 기존 화면 구성 유지
+            addSection(
+                "주요 증상",
+                analysis.optJSONArray("symptoms")
+            )
 
-            // 다음 진료 일정 표시
-            showFollowUp(analysis.optJSONObject("follow_up"))
+            addSection(
+                "진단",
+                analysis.optJSONArray("diagnosis")
+            )
+
+            addSection(
+                "처방 약물",
+                analysis.optJSONArray("medications")
+            )
+
+            addSection(
+                "의사 안내",
+                analysis.optJSONArray("doctor_instructions")
+            )
+
+            addSection(
+                "주의사항",
+                analysis.optJSONArray("precautions")
+            )
+
+            // 서버가 반환한 다음 진료 일정
+            showFollowUp(
+                analysis.optJSONObject("follow_up")
+            )
 
         } catch (e: Exception) {
+
             showError("진료 결과를 표시하는 중 오류가 발생했습니다.")
             followUpCard.visibility = View.GONE
-        }
-
-        findViewById<Button>(R.id.btnRegisterSchedule).setOnClickListener {
-            // 기존 일정 등록 화면으로 이동
-            val intent = android.content.Intent(
-                this,
-                ScheduleRegisteredActivity::class.java
-            ).apply {
-                putExtra("date", followUpDate)
-                putExtra("appointment_title", followUpTitle)
-            }
-
-            startActivity(intent)
         }
     }
 
     // 진료 항목 하나를 카드 안에 추가
-    private fun addSection(title: String, items: JSONArray?) {
+    private fun addSection(
+        title: String,
+        items: JSONArray?
+    ) {
 
         if (items == null || items.length() == 0) return
 
         val contents = mutableListOf<String>()
 
         for (i in 0 until items.length()) {
+
             val item = items.opt(i)
 
             val content = when (item) {
@@ -113,6 +211,7 @@ class SummaryResultActivity : AppCompatActivity() {
 
         // 항목 사이 구분선
         if (detailsContainer.childCount > 0) {
+
             val divider = View(this).apply {
                 setBackgroundColor(0xFFEAEAEA.toInt())
             }
@@ -125,7 +224,10 @@ class SummaryResultActivity : AppCompatActivity() {
                 bottomMargin = dp(12)
             }
 
-            detailsContainer.addView(divider, dividerParams)
+            detailsContainer.addView(
+                divider,
+                dividerParams
+            )
         }
 
         // 항목 제목
@@ -133,7 +235,10 @@ class SummaryResultActivity : AppCompatActivity() {
             text = title
             textSize = 14f
             setTextColor(0xFF3D4B8C.toInt())
-            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTypeface(
+                null,
+                android.graphics.Typeface.BOLD
+            )
         }
 
         detailsContainer.addView(titleView)
@@ -153,7 +258,10 @@ class SummaryResultActivity : AppCompatActivity() {
             topMargin = dp(6)
         }
 
-        detailsContainer.addView(contentView, contentParams)
+        detailsContainer.addView(
+            contentView,
+            contentParams
+        )
     }
 
     // JSON 객체를 화면에 표시할 문자열로 변환
@@ -172,7 +280,10 @@ class SummaryResultActivity : AppCompatActivity() {
         val values = mutableListOf<String>()
 
         for (field in fields) {
-            if (!item.has(field) || item.isNull(field)) continue
+
+            if (!item.has(field) || item.isNull(field)) {
+                continue
+            }
 
             val value = item.optString(field).trim()
 
@@ -187,15 +298,30 @@ class SummaryResultActivity : AppCompatActivity() {
     // 다음 진료 일정 표시
     private fun showFollowUp(followUp: JSONObject?) {
 
-        if (followUp == null || !followUp.optBoolean("needed", false)) {
+        if (
+            followUp == null ||
+            !followUp.optBoolean("needed", false)
+        ) {
             followUpCard.visibility = View.GONE
+            followUpDate = ""
+            followUpTitle = ""
             return
         }
 
-        followUpDate = getJsonString(followUp, "date")
-        followUpTitle = getJsonString(followUp, "appointment_title")
+        followUpDate = getJsonString(
+            followUp,
+            "date"
+        )
 
-        val rawExpression = getJsonString(followUp, "raw_expression")
+        followUpTitle = getJsonString(
+            followUp,
+            "appointment_title"
+        )
+
+        val rawExpression = getJsonString(
+            followUp,
+            "raw_expression"
+        )
 
         val reason = when {
             followUpTitle.isNotBlank() -> followUpTitle
@@ -203,7 +329,9 @@ class SummaryResultActivity : AppCompatActivity() {
             else -> "의사 권고 일정"
         }
 
-        findViewById<TextView>(R.id.followUpReasonText).text = "• $reason"
+        findViewById<TextView>(
+            R.id.followUpReasonText
+        ).text = "• $reason"
 
         val displayDate = if (followUpDate.isNotBlank()) {
             formatDate(followUpDate)
@@ -211,30 +339,55 @@ class SummaryResultActivity : AppCompatActivity() {
             "날짜 확인 필요"
         }
 
-        findViewById<TextView>(R.id.recommendedDateText).text = displayDate
+        findViewById<TextView>(
+            R.id.recommendedDateText
+        ).text = displayDate
 
         followUpCard.visibility = View.VISIBLE
     }
 
-    private fun getJsonString(json: JSONObject, key: String): String {
-        if (!json.has(key) || json.isNull(key)) return ""
+    private fun getJsonString(
+        json: JSONObject,
+        key: String
+    ): String {
+
+        if (!json.has(key) || json.isNull(key)) {
+            return ""
+        }
+
         return json.optString(key).trim()
     }
 
-    // yyyy-MM-dd 형식의 날짜를 yyyy.MM.dd로 표시
+    // yyyy-MM-dd → yyyy.MM.dd
     private fun formatDate(date: String): String {
+
         return try {
-            val inputFormat = SimpleDateFormat("yyyy-MM-dd", Locale.KOREAN)
-            val outputFormat = SimpleDateFormat("yyyy.MM.dd", Locale.KOREAN)
+
+            val inputFormat = SimpleDateFormat(
+                "yyyy-MM-dd",
+                Locale.KOREAN
+            )
+
+            val outputFormat = SimpleDateFormat(
+                "yyyy.MM.dd",
+                Locale.KOREAN
+            )
+
             val parsedDate = inputFormat.parse(date)
 
-            if (parsedDate != null) outputFormat.format(parsedDate) else date
+            if (parsedDate != null) {
+                outputFormat.format(parsedDate)
+            } else {
+                date
+            }
+
         } catch (e: Exception) {
             date
         }
     }
 
     private fun showError(message: String) {
+
         val errorView = TextView(this).apply {
             text = message
             textSize = 14f
@@ -246,6 +399,8 @@ class SummaryResultActivity : AppCompatActivity() {
     }
 
     private fun dp(value: Int): Int {
-        return (value * resources.displayMetrics.density).toInt()
+        return (
+            value * resources.displayMetrics.density
+        ).toInt()
     }
 }
