@@ -5,39 +5,63 @@ import android.os.Bundle
 import android.widget.Button
 import android.widget.ImageButton
 import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.google.gson.Gson
+import com.google.gson.reflect.TypeToken
 
 class OcrResultActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_ocr_result)
-        window.statusBarColor = android.graphics.Color.parseColor("#3D4B8C")
 
-        val medicineList = listOf(
-            Medicine(name = "클로드페니라민", frequency = 3, days = 7),
-            Medicine(name = "아세트아미노펜", frequency = 3, days = 7)
-        )
+        window.statusBarColor =
+            android.graphics.Color.parseColor("#3D4B8C")
 
-        val recyclerView = findViewById<RecyclerView>(R.id.recyclerMedicineList)
+        // OCR 결과 가져오기
+        val medicinesJson = intent.getStringExtra("medicinesJson")
+
+        val type = object : TypeToken<List<Medicine>>() {}.type
+
+        val medicineList: List<Medicine> =
+            Gson().fromJson(medicinesJson, type) ?: emptyList()
+
+        val recyclerView =
+            findViewById<RecyclerView>(R.id.recyclerMedicineList)
+
         recyclerView.layoutManager = LinearLayoutManager(this)
+
         recyclerView.adapter = MedicineAdapter(medicineList) { medicine ->
-            startActivity(Intent(this, MedicineDetailActivity::class.java))
+            startActivity(
+                Intent(this, MedicineDetailActivity::class.java)
+            )
         }
 
         val btnBack = findViewById<ImageButton>(R.id.btnBack)
-        btnBack.setOnClickListener { finish() }
 
-        val btnAddMedicine = findViewById<TextView>(R.id.btnAddMedicine)
-        btnAddMedicine.setOnClickListener {
-            startActivity(Intent(this, MedicineDetailActivity::class.java))
+        btnBack.setOnClickListener {
+            finish()
         }
 
-        val btnConfirmAll = findViewById<Button>(R.id.btnConfirmAll)
+        val btnAddMedicine =
+            findViewById<TextView>(R.id.btnAddMedicine)
+
+        btnAddMedicine.setOnClickListener {
+            startActivity(
+                Intent(this, MedicineDetailActivity::class.java)
+            )
+        }
+
+        val btnConfirmAll =
+            findViewById<Button>(R.id.btnConfirmAll)
+
         btnConfirmAll.setOnClickListener {
-            startActivity(Intent(this, AlarmSettingActivity::class.java))
+            startActivity(
+                Intent(this, AlarmSettingActivity::class.java)
+            )
         }
     }
 }

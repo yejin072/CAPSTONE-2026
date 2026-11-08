@@ -17,18 +17,31 @@ class MedicineAdapter(
         val medicineDosage: TextView = view.findViewById(R.id.medicineDosage)
     }
 
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): MedicineViewHolder {
+    override fun onCreateViewHolder(
+        parent: ViewGroup,
+        viewType: Int
+    ): MedicineViewHolder {
         val view = LayoutInflater.from(parent.context)
-            .inflate(R.layout.item_medicine_summary, parent, false)
+            .inflate(R.layout.item_medicine_list, parent, false)
+
         return MedicineViewHolder(view)
     }
 
-    override fun onBindViewHolder(holder: MedicineViewHolder, position: Int) {
+    override fun onBindViewHolder(
+        holder: MedicineViewHolder,
+        position: Int
+    ) {
         val medicine = medicineList[position]
-        holder.numberCircle.text = (position + 1).toString()
-        holder.medicineName.text = medicine.name
-        holder.medicineDosage.text = "${medicine.frequency}회 / ${medicine.days}일"
 
+        // 약 번호 표시
+        holder.numberCircle.text = (position + 1).toString()
+
+        // 약 정보 표시
+        holder.medicineName.text = medicine.name
+        holder.medicineDosage.text =
+            "${medicine.frequency}회 / ${medicine.days}일"
+
+        // 항목 클릭 이벤트
         holder.itemView.setOnClickListener {
             onItemClick(medicine)
         }

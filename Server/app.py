@@ -6,10 +6,11 @@ import requests
 import json
 from datetime import date
 from pathlib import Path
-# !!! 아래 두줄은 로컬 테스트용 !!! 깃헙 올릴땐 주석처리. 안그럼 오류
-# from dotenv import load_dotenv
+from paddleocr import PaddleOCR
+from PIL import Image
+from werkzeug.utils import secure_filename
 
-# load_dotenv()
+from ocr.postprocessing import MedicinePostProcessor
 
 app = Flask(__name__)
 app.json.ensure_ascii = False
@@ -20,6 +21,29 @@ MINDLOGIC_API_KEY = os.getenv("MINDLOGIC_API_KEY")
 PROMPT_PATH = Path(__file__).parent / "medical_summary_prompt.txt"
 with open(PROMPT_PATH, "r", encoding="utf-8") as file:
     PROMPT_TEMPLATE = file.read()
+
+# OCR 모델 경로
+OCR_DIR = Path(__file__).parent / "ocr"
+DET_MODEL_DIR = OCR_DIR / "det"
+REC_MODEL_DIR = OCR_DIR / "model"
+DRUG_DATA_PATH = OCR_DIR / "drug_data.json"
+
+# OCR 엔진 초기화
+
+ocr_engine = PaddleOCR(
+    text_detection_model_name="PP-OCRv5_server_det",
+    text_detection_model_dir=str(DET_MODEL_DIR),
+    text_recognition_model_name="korean_PP-OCRv5_mobile_rec",
+    text_recognition_model_dir=str(REC_MODEL_DIR),
+    use_doc_orientation_classify=False,
+    use_doc_unwarping=False,
+    use_textline_orientation=False,
+    enable_mkldnn=False,
+    device="cpu"
+)
+
+# 후처리 객체 초기화
+medicine_processor = MedicinePostProcessor(DRUG_DATA_PATH)
 
 def convert_to_wav(input_path, output_path):
     subprocess.run([
@@ -142,6 +166,58 @@ def stt():
             return jsonify({"error": "ffmpeg convert failed"}), 500
         except Exception as e:
             return jsonify({"error": str(e)}), 500
+
+@app.route("/medicine-ocr", methods=["POST"])
+def medicine_ocr():
+
+    if "file" not in request.files:
+        return jsonify({"error": "no file"}), 400
+
+    file = request.files["file"]
+
+    if not file.filename:
+        return jsonify({"error": "empty filename"}), 400
+
+    # 이미지 확장자 확인
+    suffix = Path(secure_filename(file.filename)).suffix.lower()
+
+    if suffix not in [".jpg", ".jpeg", ".png", ".bmp", ".webp"]:
+        return jsonify({"error": "unsupported image format"}), 400
+
+    try:
+        with tempfile.TemporaryDirectory() as tmpdir:
+
+            # 1. 이미지 임시 저장
+            image_path = os.path.join(tmpdir, f"medicine_bag{suffix}")
+            file.save(image_path)
+
+            # 2. 이미지 크기 확인
+            with Image.open(image_path) as image:
+                image_width, image_height = image.size
+
+            # 3. OCR 실행
+            ocr_results = ocr_engine.predict(image_path)
+
+
+            if not ocr_results:
+                return jsonify({"error": "OCR failed"}), 500
+
+            ocr_data = ocr_results[0].json["res"]
+
+            # 4. 후처리
+            medicines = medicine_processor.process(
+                ocr_result=ocr_data,
+                image_width=image_width,
+                image_height=image_height
+            )
+
+            # 5. 결과 반환
+            return jsonify({
+                "medicines": medicines
+            })
+
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
 
 
 if __name__ == "__main__":

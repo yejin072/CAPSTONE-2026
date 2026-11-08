@@ -12,15 +12,19 @@ object RetrofitClient {
     private val okHttpClient = OkHttpClient.Builder()
         .connectTimeout(30, TimeUnit.SECONDS)
         .writeTimeout(180, TimeUnit.SECONDS)
-        .readTimeout(180, TimeUnit.SECONDS)
-        .callTimeout(240, TimeUnit.SECONDS)
+        .readTimeout(300, TimeUnit.SECONDS)
+        .callTimeout(300, TimeUnit.SECONDS)
         .build()
 
-    val sttApi: MedicalSummaryApi by lazy {
+    val api: MedicalSummaryApi by lazy {
         Retrofit.Builder()
             .baseUrl(BASE_URL)
             .client(okHttpClient)
             .build()
             .create(MedicalSummaryApi::class.java)
     }
+
+    // 기존 STT 코드와의 호환성을 위해 유지
+    val sttApi: MedicalSummaryApi
+        get() = api
 }
