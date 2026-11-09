@@ -559,10 +559,10 @@ class MyInfoActivity : AppCompatActivity() {
 
                 // 월간 복용률
                 val monthlyRate = if (monthlyScheduled > 0) {
-                    (
-                            monthlyTaken.toDouble() /
-                                    monthlyScheduled.toDouble() * 100.0
-                            ).toInt().coerceIn(0, 100)
+                    Math.round(
+                        monthlyTaken.toDouble() /
+                                monthlyScheduled.toDouble() * 100.0
+                    ).toInt().coerceIn(0, 100)
                 } else {
                     0
                 }
@@ -581,10 +581,10 @@ class MyInfoActivity : AppCompatActivity() {
                         weeklyTaken[weekNumber] ?: 0
 
                     val weeklyRate = if (scheduled > 0) {
-                        (
-                                taken.toDouble() /
-                                        scheduled.toDouble() * 100.0
-                                ).toInt()
+                        Math.round(
+                            taken.toDouble() /
+                                    scheduled.toDouble() * 100.0
+                        ).toInt().coerceIn(0, 100)
                     } else {
                         0
                     }
