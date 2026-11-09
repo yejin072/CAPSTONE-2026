@@ -44,10 +44,12 @@
                     android:gravity="center_vertical"
                     android:padding="20dp">
 
+                    <!-- 프로필 첫 글자 -->
                     <TextView
+                        android:id="@+id/tvProfileInitial"
                         android:layout_width="64dp"
                         android:layout_height="64dp"
-                        android:text="김"
+                        android:text="?"
                         android:gravity="center"
                         android:textSize="24sp"
                         android:textStyle="bold"
@@ -60,21 +62,26 @@
                         android:orientation="vertical"
                         android:layout_marginStart="16dp">
 
+                        <!-- 로그인한 사용자 이름 -->
                         <TextView
+                            android:id="@+id/tvProfileName"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="김건강"
+                            android:text="사용자"
                             android:textSize="20sp"
                             android:textStyle="bold"
                             android:textColor="#222222" />
 
+                        <!-- 출생 연도 -->
                         <TextView
+                            android:id="@+id/tvProfileBirthYear"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="1960년생"
+                            android:text="생년 정보 없음"
                             android:textSize="15sp"
                             android:textColor="#888888"
                             android:layout_marginTop="2dp" />
+
                     </LinearLayout>
                 </LinearLayout>
             </androidx.cardview.widget.CardView>

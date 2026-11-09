@@ -39,9 +39,19 @@ class LoginActivity : AppCompatActivity() {
 
         auth = FirebaseAuth.getInstance()
         db = FirebaseFirestore.getInstance()
+
+        // 이미 로그인된 사용자인지 먼저 확인
+        val currentUser = auth.currentUser
+
+        if (currentUser != null) {
+            // 기존 로그인 사용자: 출생 연도 확인 후 홈으로 이동
+            checkUserProfile(currentUser.uid)
+            return
+        }
+
+        // 로그아웃 상태인 경우에만 Google 로그인 기능 초기화
         credentialManager = CredentialManager.create(this)
 
-        // 기존 로그인 여부와 관계없이 로그인 화면 표시
         val googleButton = findViewById<LinearLayout>(R.id.googleButton)
 
         googleButton.setOnClickListener {

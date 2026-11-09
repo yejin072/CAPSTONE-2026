@@ -151,11 +151,16 @@
             android:orientation="horizontal"
             android:layout_marginTop="16dp">
 
+            <!-- 약 봉투 촬영 카드 (배경색 흰색 고정) -->
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/cardMedicineCapture"
                 android:layout_width="0dp"
                 android:layout_height="120dp"
                 android:layout_weight="1"
+                app:cardBackgroundColor="#FFFFFF"
+                app:strokeColor="#EAEAEA"
+                app:strokeWidth="1dp"
+                app:cardElevation="2dp"
                 app:cardCornerRadius="18dp">
 
                 <LinearLayout
@@ -171,12 +176,13 @@
                         android:contentDescription="카메라" />
 
                     <TextView
-                        android:text="약 봉투 촬영"
-                        android:textStyle="bold"
-                        android:textSize="16sp"
-                        android:layout_marginTop="8dp"
                         android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"/>
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="약 봉투 촬영"
+                        android:textColor="#000000"
+                        android:textSize="16sp"
+                        android:textStyle="bold" />
 
                 </LinearLayout>
 
@@ -186,11 +192,16 @@
                 android:layout_width="16dp"
                 android:layout_height="1dp"/>
 
+            <!-- 상담 녹음 카드 (배경색 흰색 고정) -->
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/cardConsultationRecord"
                 android:layout_width="0dp"
                 android:layout_height="120dp"
                 android:layout_weight="1"
+                app:cardBackgroundColor="#FFFFFF"
+                app:strokeColor="#EAEAEA"
+                app:strokeWidth="1dp"
+                app:cardElevation="2dp"
                 app:cardCornerRadius="18dp">
 
                 <LinearLayout
@@ -206,12 +217,13 @@
                         android:contentDescription="마이크" />
 
                     <TextView
-                        android:text="상담 녹음"
-                        android:textStyle="bold"
-                        android:textSize="16sp"
-                        android:layout_marginTop="8dp"
                         android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"/>
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="상담 녹음"
+                        android:textColor="#000000"
+                        android:textSize="16sp"
+                        android:textStyle="bold" />
 
                 </LinearLayout>
 
@@ -219,7 +231,7 @@
 
         </LinearLayout>
 
-        <!-- 오늘 복약 영역 (남은 공간을 유연하게 차지하도록 수정) -->
+        <!-- 오늘 복약 영역 컨테이너 (배경색 흰색 고정) -->
         <com.google.android.material.card.MaterialCardView
             android:id="@+id/cardTodayMedicationContainer"
             android:layout_width="match_parent"
@@ -227,6 +239,10 @@
             android:layout_weight="1"
             android:layout_marginTop="16dp"
             android:layout_marginBottom="8dp"
+            app:cardBackgroundColor="#FFFFFF"
+            app:strokeColor="#EAEAEA"
+            app:strokeWidth="1dp"
+            app:cardElevation="2dp"
             app:cardCornerRadius="20dp">
 
             <LinearLayout
@@ -258,7 +274,7 @@
                         android:textStyle="bold" />
                 </LinearLayout>
 
-                <!-- 약 목록 영역 ScrollView (남은 영역 채우기) -->
+                <!-- 약 목록 영역 ScrollView -->
                 <ScrollView
                     android:layout_width="match_parent"
                     android:layout_height="0dp"
@@ -310,6 +326,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
                 android:text="홈"
+                android:textColor="#333333"
                 android:textSize="12sp" />
         </LinearLayout>
 
@@ -332,6 +349,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
                 android:text="일정"
+                android:textColor="#333333"
                 android:textSize="12sp" />
         </LinearLayout>
 
@@ -354,6 +372,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
                 android:text="녹음"
+                android:textColor="#333333"
                 android:textSize="12sp" />
         </LinearLayout>
 
@@ -376,6 +395,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
                 android:text="내정보"
+                android:textColor="#333333"
                 android:textSize="12sp" />
         </LinearLayout>
 

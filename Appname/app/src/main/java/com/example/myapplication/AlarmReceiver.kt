@@ -62,31 +62,62 @@ class AlarmReceiver : BroadcastReceiver() {
 
         val db = FirebaseFirestore.getInstance()
         val docRef = if (documentId.isNotEmpty()) db.collection("medicationsSchedules").document(documentId) else null
-        val oldStatusKey = if (timeStr.isNotEmpty()) "status_${timeStr.replace(":", "_").replace(" ", "_")}" else ""
+        // 알람이 원래 예정되어 있던 날짜
+        val scheduleDate = String.format(
+            Locale.KOREA,
+            "%04d-%02d-%02d",
+            scheduleYear,
+            scheduleMonth,
+            scheduleDay
+        )
+
+        // 스누즈를 여러 번 눌러도 원래 예정 시간은 유지
+        val originalTimeStr =
+            intent.getStringExtra("original_medicine_time") ?: timeStr
 
         if (action == ACTION_COMPLETE) {
+
             cancelAutoDismiss(context, notificationId)
-            if (oldStatusKey.isNotEmpty()) {
-                docRef?.set(mapOf(oldStatusKey to "COMPLETED"), com.google.firebase.firestore.SetOptions.merge())
+
+            if (docRef != null && originalTimeStr.isNotEmpty()) {
+
+                saveDailyStatus(
+                    docRef = docRef,
+                    date = scheduleDate,
+                    time = originalTimeStr,
+                    status = "COMPLETED"
+                )
             }
+
             NotificationManagerCompat.from(context).cancel(notificationId)
             return
         }
 
         if (action == ACTION_SKIP) {
+
             cancelAutoDismiss(context, notificationId)
-            if (oldStatusKey.isNotEmpty()) {
-                docRef?.set(mapOf(oldStatusKey to "SKIPPED"), com.google.firebase.firestore.SetOptions.merge())
+
+            if (docRef != null && originalTimeStr.isNotEmpty()) {
+
+                saveDailyStatus(
+                    docRef = docRef,
+                    date = scheduleDate,
+                    time = originalTimeStr,
+                    status = "SKIPPED"
+                )
             }
+
             NotificationManagerCompat.from(context).cancel(notificationId)
             return
         }
 
-        // 10분 / 30분 다시 알림 (스누즈) 처리
+        // 10분 / 30분 다시 알림
         if (action == ACTION_SNOOZE_10 || action == ACTION_SNOOZE_30) {
+
             cancelAutoDismiss(context, notificationId)
 
             val delayMinutes = if (action == ACTION_SNOOZE_10) 10 else 30
+
             val delayedCal = Calendar.getInstance().apply {
                 add(Calendar.MINUTE, delayMinutes)
                 set(Calendar.SECOND, 0)
@@ -94,72 +125,71 @@ class AlarmReceiver : BroadcastReceiver() {
             }
 
             val triggerTime = delayedCal.timeInMillis
-            val dYear = delayedCal.get(Calendar.YEAR)
-            val dMonth = delayedCal.get(Calendar.MONTH) + 1
-            val dDay = delayedCal.get(Calendar.DAY_OF_MONTH)
+
             val dHour = delayedCal.get(Calendar.HOUR_OF_DAY)
             val dMinute = delayedCal.get(Calendar.MINUTE)
 
             val amPm = if (dHour < 12) "오전" else "오후"
+
             val hour12 = when {
                 dHour == 0 -> 12
                 dHour > 12 -> dHour - 12
                 else -> dHour
             }
 
-            val delayedTimeStr = String.format(Locale.KOREA, "%s %02d:%02d", amPm, hour12, dMinute)
-            val newStatusKey = "status_${delayedTimeStr.replace(":", "_").replace(" ", "_")}"
+            val delayedTimeStr = String.format(
+                Locale.KOREA,
+                "%s %02d:%02d",
+                amPm,
+                hour12,
+                dMinute
+            )
 
-            if (docRef != null && oldStatusKey.isNotEmpty()) {
-                docRef.get().addOnSuccessListener { documentSnapshot ->
-                    if (documentSnapshot.exists()) {
-                        val rawList = documentSnapshot.get("alarms") as? List<*>
-                        val alarmsList = mutableListOf<String>()
-                        rawList?.forEach { item ->
-                            if (item != null) alarmsList.add(item.toString())
-                        }
+            // 원래 예정 시간은 DELAYED로 기록
+            if (docRef != null && originalTimeStr.isNotEmpty()) {
 
-                        if (alarmsList.contains(timeStr)) {
-                            alarmsList.remove(timeStr)
-                        }
-                        if (!alarmsList.contains(delayedTimeStr)) {
-                            alarmsList.add(delayedTimeStr)
-                        }
-
-                        val updates = mutableMapOf<String, Any>(
-                            "alarms" to alarmsList,
-                            newStatusKey to "EXPECTED"
-                        )
-                        updates[oldStatusKey] = "DELAYED"
-
-                        docRef.update(updates)
-                    }
-                }
+                saveDailyStatus(
+                    docRef = docRef,
+                    date = scheduleDate,
+                    time = originalTimeStr,
+                    status = "DELAYED"
+                )
             }
 
-            val snoozeIntent = Intent(context, AlarmReceiver::class.java).apply {
-                this.action = ACTION_ALARM
-                putExtra("medicine_name", medicineName)
-                putExtra("medicine_time", delayedTimeStr)
-                putExtra("medicine_type", medicineType)
-                putExtra("group_id", groupId)
-                putExtra("document_id", documentId)
-                putExtra("schedule_year", dYear)
-                putExtra("schedule_month", dMonth)
-                putExtra("schedule_day", dDay)
-                putExtra("notification_id", notificationId)
-            }
+            // 다시 알림 예약
+            val snoozeIntent = Intent(context, AlarmReceiver::class.java)
 
-            val snoozeRequestId = baseId + if (action == ACTION_SNOOZE_10) 2 else 3
+            snoozeIntent.action = ACTION_ALARM
+
+            snoozeIntent.putExtra("medicine_name", medicineName)
+            snoozeIntent.putExtra("medicine_time", delayedTimeStr)
+            snoozeIntent.putExtra("original_medicine_time", originalTimeStr)
+
+            snoozeIntent.putExtra("medicine_type", medicineType)
+            snoozeIntent.putExtra("group_id", groupId)
+            snoozeIntent.putExtra("document_id", documentId)
+
+            snoozeIntent.putExtra("schedule_year", scheduleYear)
+            snoozeIntent.putExtra("schedule_month", scheduleMonth)
+            snoozeIntent.putExtra("schedule_day", scheduleDay)
+
+            snoozeIntent.putExtra("notification_id", notificationId)
+
+            val snoozeRequestId =
+                baseId + if (action == ACTION_SNOOZE_10) 2 else 3
+
             val snoozePendingIntent = PendingIntent.getBroadcast(
                 context,
                 snoozeRequestId,
                 snoozeIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                PendingIntent.FLAG_UPDATE_CURRENT or
+                        PendingIntent.FLAG_IMMUTABLE
             )
 
             scheduleAlarm(context, triggerTime, snoozePendingIntent)
+
             NotificationManagerCompat.from(context).cancel(notificationId)
+
             return
         }
 
@@ -174,6 +204,7 @@ class AlarmReceiver : BroadcastReceiver() {
             year = scheduleYear,
             month = scheduleMonth,
             day = scheduleDay,
+            originalTimeStr = originalTimeStr,
             notificationId = if (notificationId != 0) notificationId else 1,
             baseId = baseId
         )
@@ -190,6 +221,7 @@ class AlarmReceiver : BroadcastReceiver() {
         year: Int,
         month: Int,
         day: Int,
+        originalTimeStr: String,
         notificationId: Int,
         baseId: Int
     ) {
@@ -218,10 +250,29 @@ class AlarmReceiver : BroadcastReceiver() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val completePI = createActionPendingIntent(context, ACTION_COMPLETE, baseId + 1, medicineName, timeStr, medicineType, groupId, documentId, year, month, day, notificationId)
-        val snooze10PI = createActionPendingIntent(context, ACTION_SNOOZE_10, baseId + 2, medicineName, timeStr, medicineType, groupId, documentId, year, month, day, notificationId)
-        val snooze30PI = createActionPendingIntent(context, ACTION_SNOOZE_30, baseId + 3, medicineName, timeStr, medicineType, groupId, documentId, year, month, day, notificationId)
-        val skipPI = createActionPendingIntent(context, ACTION_SKIP, baseId + 4, medicineName, timeStr, medicineType, groupId, documentId, year, month, day, notificationId)
+        val completePI = createActionPendingIntent(
+            context, ACTION_COMPLETE, baseId + 1,
+            medicineName, timeStr, medicineType, groupId, documentId,
+            year, month, day, originalTimeStr, notificationId
+        )
+
+        val snooze10PI = createActionPendingIntent(
+            context, ACTION_SNOOZE_10, baseId + 2,
+            medicineName, timeStr, medicineType, groupId, documentId,
+            year, month, day, originalTimeStr, notificationId
+        )
+
+        val snooze30PI = createActionPendingIntent(
+            context, ACTION_SNOOZE_30, baseId + 3,
+            medicineName, timeStr, medicineType, groupId, documentId,
+            year, month, day, originalTimeStr, notificationId
+        )
+
+        val skipPI = createActionPendingIntent(
+            context, ACTION_SKIP, baseId + 4,
+            medicineName, timeStr, medicineType, groupId, documentId,
+            year, month, day, originalTimeStr, notificationId
+        )
 
         val customLayout = RemoteViews(context.packageName, R.layout.notification_custom).apply {
             setTextViewText(R.id.tvMessage, "[$timeStr]$medicineName 복용해 주세요!")
@@ -272,6 +323,7 @@ class AlarmReceiver : BroadcastReceiver() {
         year: Int,
         month: Int,
         day: Int,
+        originalTimeStr: String,
         notificationId: Int
     ): PendingIntent {
         val intent = Intent(context, AlarmReceiver::class.java).apply {
@@ -284,6 +336,7 @@ class AlarmReceiver : BroadcastReceiver() {
             putExtra("schedule_year", year)
             putExtra("schedule_month", month)
             putExtra("schedule_day", day)
+            putExtra("original_medicine_time", originalTimeStr)
             putExtra("notification_id", notificationId)
         }
 
@@ -385,5 +438,37 @@ class AlarmReceiver : BroadcastReceiver() {
         } else {
             alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerTime, pendingIntent)
         }
+    }
+
+    // 날짜와 복용 시간별 상태 저장
+    private fun saveDailyStatus(
+        docRef: com.google.firebase.firestore.DocumentReference,
+        date: String,
+        time: String,
+        status: String
+    ) {
+
+        val fieldPath = com.google.firebase.firestore.FieldPath.of(
+            "dailyStatus",
+            date,
+            time
+        )
+
+        docRef.update(fieldPath, status)
+            .addOnSuccessListener {
+
+                android.util.Log.d(
+                    "MEDICATION_STATUS",
+                    "저장 성공: $date / $time / $status"
+                )
+            }
+            .addOnFailureListener { e ->
+
+                android.util.Log.e(
+                    "MEDICATION_STATUS",
+                    "저장 실패: $date / $time / $status",
+                    e
+                )
+            }
     }
 }
