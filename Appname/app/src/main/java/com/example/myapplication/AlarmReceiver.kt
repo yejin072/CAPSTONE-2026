@@ -31,8 +31,8 @@ class AlarmReceiver : BroadcastReceiver() {
         private const val ACTION_SNOOZE_10 = "ACTION_SNOOZE_10"
         private const val ACTION_SNOOZE_30 = "ACTION_SNOOZE_30"
 
-        // 🎯 오류 수정 완료 (한 줄로 깔끔하게 선언)
-        private const val AUTO_DISMISS_DELAY = 30 * 60 * 1000L // 30분 후 자동 닫힘
+        // 🎯 오타 수정 완료 (30분 = 30 * 60 * 1000L)
+        private const val AUTO_DISMISS_DELAY = 30 * 60 * 1000L
 
         private const val PREFS_NAME = "SchedulePrefs"
         private const val KEY_AUTO_DISMISS_START = "auto_dismiss_start_"
@@ -224,7 +224,7 @@ class AlarmReceiver : BroadcastReceiver() {
         val skipPI = createActionPendingIntent(context, ACTION_SKIP, baseId + 4, medicineName, timeStr, medicineType, groupId, documentId, year, month, day, notificationId)
 
         val customLayout = RemoteViews(context.packageName, R.layout.notification_custom).apply {
-            setTextViewText(R.id.tvMessage, "[$timeStr] $medicineName 복용해 주세요!")
+            setTextViewText(R.id.tvMessage, "[$timeStr]$medicineName 복용해 주세요!")
 
             setOnClickPendingIntent(R.id.btnComplete, completePI)
             setOnClickPendingIntent(R.id.btnSnooze10, snooze10PI)

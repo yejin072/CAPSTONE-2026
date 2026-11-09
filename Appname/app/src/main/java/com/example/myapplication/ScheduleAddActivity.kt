@@ -1,821 +1,1137 @@
+
 package com.example.myapplication
 
-import android.app.AlarmManager
-import android.app.AlertDialog
 import android.app.DatePickerDialog
-import android.app.PendingIntent
 import android.content.Context
-import android.content.Intent
-import android.graphics.Color
-import android.graphics.drawable.ColorDrawable
-import android.os.Build
+import android.content.res.ColorStateList
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
-import android.provider.Settings
-import android.util.Log
-import android.view.LayoutInflater
+import android.view.Gravity
 import android.view.View
+import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.EditText
 import android.widget.ImageButton
-import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.ContextCompat
+import androidx.appcompat.widget.SwitchCompat
 import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import java.util.Calendar
-import java.util.Collections
 import java.util.Locale
+import android.app.AlarmManager
+import android.app.PendingIntent
+import android.content.Intent
+import android.os.Build
+import java.text.SimpleDateFormat
+import java.util.Date
 
 class ScheduleAddActivity : AppCompatActivity() {
 
-    private lateinit var auth: FirebaseAuth
+    private var isHospitalMode = true
 
-    private lateinit var btnTypeHospital: TextView
-    private lateinit var btnTypeMedicine: TextView
-    private lateinit var hospitalForm: LinearLayout
-    private lateinit var medicineForm: LinearLayout
+    // 복약 시작일 / 종료일
+    private var selectedStartDate: String? = null
+    private var selectedEndDate: String? = null
 
-    private lateinit var hospitalDateText: TextView
-    private lateinit var hospitalTimeText: TextView
-    private lateinit var medStartDateText: TextView
-    private lateinit var medEndDateText: TextView
-    private lateinit var alarmTimeContainer: LinearLayout
+    // 내원 날짜
+    private var selectedHospitalDate: String? = null
 
-    private var selectedType = "hospital"
-    private val alarmTimeList = mutableListOf("오전 09:00")
-
+    // 수정 중인 Firestore 문서 ID
+    // null이면 신규 등록
     private var editingDocumentId: String? = null
-
-    private lateinit var inputHospitalTitle: EditText
-    private lateinit var inputMedicineName: EditText
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_schedule_add)
 
-        auth = FirebaseAuth.getInstance()
+        val btnBack = findViewById<ImageButton>(R.id.btnBack)
 
-        window.statusBarColor = Color.parseColor("#3D4B8C")
+        val btnTypeHospital =
+            findViewById<TextView>(R.id.btnTypeHospital)
 
-        if (auth.currentUser == null) {
-            moveToLogin()
-            return
+        val btnTypeMedicine =
+            findViewById<TextView>(R.id.btnTypeMedicine)
+
+        val hospitalForm =
+            findViewById<LinearLayout>(R.id.hospitalForm)
+
+        val medicineForm =
+            findViewById<LinearLayout>(R.id.medicineForm)
+
+        val btnSave = findViewById<Button>(R.id.btnSave)
+
+        // =====================================
+        // 입력 내용 삭제 버튼
+        // =====================================
+
+        // 내원 제목 삭제
+        findViewById<ImageButton>(
+            R.id.btnClearHospitalTitle
+        ).setOnClickListener {
+
+            findViewById<EditText>(
+                R.id.inputHospitalTitle
+            ).text.clear()
         }
 
-        checkExactAlarmPermission()
+        // 약 이름 삭제
+        findViewById<ImageButton>(
+            R.id.btnClearMedicineName
+        ).setOnClickListener {
 
-        btnTypeHospital = findViewById(R.id.btnTypeHospital)
-        btnTypeMedicine = findViewById(R.id.btnTypeMedicine)
-        hospitalForm = findViewById(R.id.hospitalForm)
-        medicineForm = findViewById(R.id.medicineForm)
-
-        hospitalDateText = findViewById(R.id.hospitalDateText)
-        hospitalTimeText = findViewById(R.id.hospitalTimeText)
-        medStartDateText = findViewById(R.id.medStartDateText)
-        medEndDateText = findViewById(R.id.medEndDateText)
-        alarmTimeContainer = findViewById(R.id.alarmTimeContainer)
-
-        inputHospitalTitle = findViewById(R.id.inputHospitalTitle)
-        inputMedicineName = findViewById(R.id.inputMedicineName)
-
-        editingDocumentId = intent.getStringExtra("documentId")
-
-        if (editingDocumentId != null) {
-            loadScheduleDataForEdit(editingDocumentId!!)
+            findViewById<EditText>(
+                R.id.inputMedicineName
+            ).text.clear()
         }
 
-        findViewById<ImageButton>(R.id.btnBack).setOnClickListener {
+        val hospitalDateText =
+            findViewById<TextView>(R.id.hospitalDateText)
+
+        val hospitalTimeText =
+            findViewById<TextView>(R.id.hospitalTimeText)
+
+        val medStartDateText =
+            findViewById<TextView>(R.id.medStartDateText)
+
+        val medEndDateText =
+            findViewById<TextView>(R.id.medEndDateText)
+
+        val alarmTimeContainer =
+            findViewById<LinearLayout>(R.id.alarmTimeContainer)
+
+        val btnAddAlarmTime =
+            findViewById<TextView>(R.id.btnAddAlarmTime)
+
+        // =====================================
+        // 뒤로 가기
+        // =====================================
+
+        btnBack.setOnClickListener {
             finish()
         }
 
+        // =====================================
+        // 내원 모드
+        // =====================================
+
         btnTypeHospital.setOnClickListener {
-            switchType("hospital")
+
+            isHospitalMode = true
+
+            btnTypeHospital.setBackgroundResource(
+                R.drawable.toggle_selected_bg
+            )
+
+            btnTypeHospital.setTextColor(
+                resources.getColor(android.R.color.white, null)
+            )
+
+            btnTypeMedicine.setBackgroundResource(
+                R.drawable.rounded_white_box
+            )
+
+            btnTypeMedicine.setTextColor(
+                0xFF1A1A1A.toInt()
+            )
+
+            hospitalForm.visibility = View.VISIBLE
+            medicineForm.visibility = View.GONE
         }
+
+        // =====================================
+        // 복약 모드
+        // =====================================
 
         btnTypeMedicine.setOnClickListener {
-            switchType("medicine")
+
+            isHospitalMode = false
+
+            btnTypeMedicine.setBackgroundResource(
+                R.drawable.toggle_selected_bg
+            )
+
+            btnTypeMedicine.setTextColor(
+                resources.getColor(android.R.color.white, null)
+            )
+
+            btnTypeHospital.setBackgroundResource(
+                R.drawable.rounded_white_box
+            )
+
+            btnTypeHospital.setTextColor(
+                0xFF1A1A1A.toInt()
+            )
+
+            medicineForm.visibility = View.VISIBLE
+            hospitalForm.visibility = View.GONE
         }
 
-        findViewById<ImageButton>(R.id.btnClearHospitalTitle).setOnClickListener {
-            inputHospitalTitle.text.clear()
-        }
+        // =====================================
+        // 내원 날짜 선택
+        // =====================================
 
-        findViewById<ImageButton>(R.id.btnClearMedicineName).setOnClickListener {
-            inputMedicineName.text.clear()
-        }
+        findViewById<LinearLayout>(R.id.btnHospitalDate)
+            .setOnClickListener {
 
-        findViewById<LinearLayout>(R.id.btnHospitalDate).setOnClickListener {
-            showDatePicker(hospitalDateText)
-        }
+                showDatePicker { year, month, day ->
 
-        findViewById<LinearLayout>(R.id.btnHospitalTime).setOnClickListener {
-            val currentTime =
-                hospitalTimeText.text.toString().ifEmpty { "오전 09:00" }
+                    val selectedDate = String.format(
+                        Locale.KOREA,
+                        "%04d-%02d-%02d",
+                        year,
+                        month,
+                        day
+                    )
 
-            showCustomTimePickerDialog(currentTime) { formattedTime ->
-                hospitalTimeText.text = formattedTime
+                    selectedHospitalDate = selectedDate
+                    hospitalDateText.text = selectedDate
+                }
             }
-        }
 
-        findViewById<LinearLayout>(R.id.btnMedStartDate).setOnClickListener {
-            showDatePicker(medStartDateText)
-        }
+        // =====================================
+        // 내원 시간 선택
+        // =====================================
 
-        findViewById<LinearLayout>(R.id.btnMedEndDate).setOnClickListener {
-            showDatePicker(medEndDateText)
-        }
+        findViewById<LinearLayout>(R.id.btnHospitalTime)
+            .setOnClickListener {
 
-        findViewById<TextView>(R.id.btnAddAlarmTime).setOnClickListener {
-            showCustomTimePickerDialog("오전 09:00") { formattedTime ->
-                alarmTimeList.add(formattedTime)
-                renderAlarmTimes()
+                showTimeButtonDialog(hospitalTimeText)
             }
+
+        // =====================================
+        // 복약 시작 날짜 선택
+        // =====================================
+
+        findViewById<LinearLayout>(R.id.btnMedStartDate)
+            .setOnClickListener {
+
+                showDatePicker { year, month, day ->
+
+                    val selectedDate = String.format(
+                        Locale.KOREA,
+                        "%04d-%02d-%02d",
+                        year,
+                        month,
+                        day
+                    )
+
+                    selectedStartDate = selectedDate
+                    medStartDateText.text = selectedDate
+                }
+            }
+
+        // =====================================
+        // 복약 종료 날짜 선택
+        // =====================================
+
+        findViewById<LinearLayout>(R.id.btnMedEndDate)
+            .setOnClickListener {
+
+                showDatePicker { year, month, day ->
+
+                    val selectedDate = String.format(
+                        Locale.KOREA,
+                        "%04d-%02d-%02d",
+                        year,
+                        month,
+                        day
+                    )
+
+                    selectedEndDate = selectedDate
+                    medEndDateText.text = selectedDate
+                }
+            }
+
+        // =====================================
+        // 복약 알람 시간 설정
+        // =====================================
+
+        // 신규 등록일 때 기본 알람
+        addAlarmTimeRow(
+            alarmTimeContainer,
+            "오전 09:00"
+        )
+
+        // 알람 추가 버튼
+        btnAddAlarmTime.setOnClickListener {
+
+            addAlarmTimeRow(
+                alarmTimeContainer,
+                "오전 09:00"
+            )
         }
 
-        findViewById<Button>(R.id.btnSave).setOnClickListener {
+        // =====================================
+        // 기존 일정 수정 모드 확인
+        // =====================================
 
-            // 저장 버튼을 누른 시점의 로그인 계정 확인
-            val currentUser = auth.currentUser
+        editingDocumentId =
+            intent.getStringExtra("documentId")
+
+        if (editingDocumentId != null) {
+
+            // 수정 모드에서는 Firestore에서 기존 데이터 불러오기
+            loadScheduleDataForEdit(
+                editingDocumentId!!,
+                alarmTimeContainer,
+                btnSave
+            )
+        }
+
+        // =====================================
+        // 저장하기
+        // =====================================
+
+        btnSave.setOnClickListener {
+
+            val currentUser =
+                FirebaseAuth.getInstance().currentUser
 
             if (currentUser == null) {
-                moveToLogin()
+
+                Toast.makeText(
+                    this,
+                    "로그인이 필요합니다.",
+                    Toast.LENGTH_SHORT
+                ).show()
+
                 return@setOnClickListener
             }
 
             val userId = currentUser.uid
 
-            val title = if (selectedType == "hospital") {
-                inputHospitalTitle.text.toString().ifEmpty { "병원 내원" }
-            } else {
-                inputMedicineName.text.toString().ifEmpty { "약 이름" }
-            }
-
-            val startDate = if (selectedType == "hospital") {
-                hospitalDateText.text.toString()
-            } else {
-                medStartDateText.text.toString()
-            }
-
-            val endDateRaw = medEndDateText.text.toString()
-
-            val endDate = if (
-                selectedType == "hospital" || endDateRaw.isEmpty()
-            ) {
-                startDate
-            } else {
-                endDateRaw
-            }
-
-            val alarmsToSave = if (selectedType == "hospital") {
-                val hTime = hospitalTimeText.text.toString()
-
-                if (hTime == "시간 선택" || hTime.isEmpty()) {
-                    listOf("오전 09:00")
-                } else {
-                    listOf(hTime)
-                }
-            } else {
-                if (alarmTimeList.isEmpty()) {
-                    listOf("오전 09:00")
-                } else {
-                    alarmTimeList.toList()
-                }
-            }
-
             val db = FirebaseFirestore.getInstance()
 
-            // 기존 일정 수정
-            if (editingDocumentId != null) {
+            val scheduleData = mutableMapOf<String, Any>()
 
-                val docId = editingDocumentId!!
+            // ---------------------------------
+            // 내원 일정
+            // ---------------------------------
 
-                val docRef = db.collection("medicationsSchedules")
-                    .document(docId)
+            if (isHospitalMode) {
+
+                val title = findViewById<EditText>(
+                    R.id.inputHospitalTitle
+                ).text.toString().trim()
+
+                val startDate =
+                    selectedHospitalDate
+
+                val scheduleTime =
+                    hospitalTimeText.text.toString().trim()
+
+                if (title.isBlank()) {
+
+                    Toast.makeText(
+                        this,
+                        "내원 제목을 입력해 주세요.",
+                        Toast.LENGTH_SHORT
+                    ).show()
+
+                    return@setOnClickListener
+                }
+
+                if (startDate == null) {
+
+                    Toast.makeText(
+                        this,
+                        "내원 날짜를 선택해 주세요.",
+                        Toast.LENGTH_SHORT
+                    ).show()
+
+                    return@setOnClickListener
+                }
+
+                scheduleData["userId"] = userId
+                scheduleData["title"] = title
+                scheduleData["type"] = "hospital"
+                scheduleData["startDate"] = startDate
+                scheduleData["endDate"] = startDate
+                scheduleData["scheduleTime"] = scheduleTime
+                scheduleData["alarms"] = emptyList<String>()
+            }
+
+            // ---------------------------------
+            // 복약 일정
+            // ---------------------------------
+
+            else {
+
+                val title = findViewById<EditText>(
+                    R.id.inputMedicineName
+                ).text.toString().trim()
+
+                val startDate = selectedStartDate
+                val endDate = selectedEndDate
+
+                if (title.isBlank()) {
+
+                    Toast.makeText(
+                        this,
+                        "약 이름을 입력해 주세요.",
+                        Toast.LENGTH_SHORT
+                    ).show()
+
+                    return@setOnClickListener
+                }
+
+                if (startDate == null || endDate == null) {
+
+                    Toast.makeText(
+                        this,
+                        "복약 시작일과 종료일을 선택해 주세요.",
+                        Toast.LENGTH_SHORT
+                    ).show()
+
+                    return@setOnClickListener
+                }
+
+                if (startDate > endDate) {
+
+                    AlertDialog.Builder(this)
+                        .setTitle("날짜 설정 오류")
+                        .setMessage("종료일을 올바르게 설정해 주세요.")
+                        .setPositiveButton("확인", null)
+                        .show()
+
+                    return@setOnClickListener
+                }
+
+                // 활성화된 알람만 수집
+                val activeAlarms = mutableListOf<String>()
+
+                for (i in 0 until alarmTimeContainer.childCount) {
+
+                    val alarmRow =
+                        alarmTimeContainer.getChildAt(i)
+
+                    if (alarmRow !is LinearLayout) continue
+
+                    val timeText =
+                        alarmRow.getChildAt(0) as? TextView
+
+                    val alarmSwitch =
+                        alarmRow.getChildAt(1) as? SwitchCompat
+
+                    if (
+                        timeText != null &&
+                        alarmSwitch != null &&
+                        alarmSwitch.isChecked
+                    ) {
+
+                        activeAlarms.add(
+                            timeText.text.toString()
+                        )
+                    }
+                }
+
+                if (activeAlarms.isEmpty()) {
+
+                    Toast.makeText(
+                        this,
+                        "최소 한 개의 알람을 활성화해 주세요.",
+                        Toast.LENGTH_SHORT
+                    ).show()
+
+                    return@setOnClickListener
+                }
+
+                scheduleData["userId"] = userId
+                scheduleData["title"] = title
+                scheduleData["type"] = "medicine"
+                scheduleData["startDate"] = startDate
+                scheduleData["endDate"] = endDate
+                scheduleData["alarms"] = activeAlarms
+                scheduleData["scheduleTime"] = activeAlarms.first()
+            }
+
+            // =====================================
+            // Firestore 저장 및 알람 예약
+            // =====================================
+
+            btnSave.isEnabled = false
+
+            val collection =
+                db.collection("medicationsSchedules")
+
+            val documentId = editingDocumentId
+
+            if (documentId != null) {
+
+                // 기존 일정 수정
+                val docRef = collection.document(documentId)
 
                 docRef.get()
-                    .addOnSuccessListener { document ->
+                    .addOnSuccessListener { oldDocument ->
 
-                        // 비동기 작업 중 계정이 바뀌었는지 확인
-                        if (!isSameUser(userId)) {
-                            handleAccountChanged()
-                            return@addOnSuccessListener
-                        }
+                        if (!oldDocument.exists()) {
 
-                        if (!document.exists()) {
+                            btnSave.isEnabled = true
+
                             Toast.makeText(
                                 this,
                                 "수정할 일정을 찾을 수 없습니다.",
                                 Toast.LENGTH_SHORT
                             ).show()
+
                             return@addOnSuccessListener
                         }
 
-                        // 문서의 소유자 확인
-                        if (document.getString("userId") != userId) {
+                        if (
+                            oldDocument.getString("userId") != userId
+                        ) {
+
+                            btnSave.isEnabled = true
+
                             Toast.makeText(
                                 this,
-                                "수정 권한이 없거나 기존 일정의 사용자 정보가 없습니다.",
-                                Toast.LENGTH_LONG
+                                "일정을 수정할 권한이 없습니다.",
+                                Toast.LENGTH_SHORT
                             ).show()
+
                             return@addOnSuccessListener
                         }
 
-                        val updateData = mutableMapOf<String, Any>(
-                            "title" to title,
-                            "type" to selectedType,
-                            "startDate" to startDate,
-                            "endDate" to endDate,
-                            "alarms" to alarmsToSave
-                        )
+                        // 수정 전 기존 알람 정보 보관
+                        val oldType =
+                            oldDocument.getString("type") ?: ""
 
-                        if (selectedType == "medicine") {
-                            for (alarmTime in alarmsToSave) {
-                                val statusKey =
-                                    "status_${alarmTime.replace(":", "_").replace(" ", "_")}"
+                        val oldStartDate =
+                            oldDocument.getString("startDate") ?: ""
 
-                                updateData[statusKey] = "EXPECTED"
-                            }
-                        }
+                        val oldEndDate =
+                            oldDocument.getString("endDate")
+                                ?: oldStartDate
 
-                        // 업데이트 직전에도 계정 확인
-                        if (!isSameUser(userId)) {
-                            handleAccountChanged()
-                            return@addOnSuccessListener
-                        }
+                        val oldAlarms =
+                            (oldDocument.get("alarms") as? List<*>)
+                                ?.mapNotNull { it as? String }
+                                ?: if (oldType == "medicine") {
+                                    listOfNotNull(
+                                        oldDocument.getString("scheduleTime")
+                                    )
+                                } else {
+                                    emptyList()
+                                }
 
-                        docRef.update(updateData)
+                        docRef.update(scheduleData)
                             .addOnSuccessListener {
 
-                                if (!isSameUser(userId)) {
-                                    handleAccountChanged()
-                                    return@addOnSuccessListener
+                                // 기존 복약 알람 취소
+                                if (
+                                    oldType == "medicine" &&
+                                    oldStartDate.isNotBlank() &&
+                                    oldEndDate.isNotBlank()
+                                ) {
+
+                                    cancelMedicationAlarms(
+                                        this,
+                                        documentId,
+                                        oldStartDate,
+                                        oldEndDate,
+                                        oldAlarms
+                                    )
                                 }
 
-                                registerAlarmsForSchedule(
-                                    startDate,
-                                    endDate,
-                                    alarmsToSave,
-                                    title,
-                                    selectedType,
-                                    docId
-                                )
+                                // 수정된 일정이 복약 일정이면 재예약
+                                if (
+                                    scheduleData["type"] == "medicine"
+                                ) {
 
-                                navigateToRegisteredScreen(
-                                    selectedType,
-                                    title,
-                                    startDate,
-                                    endDate
-                                )
+                                    scheduleMedicationAlarms(
+                                        this,
+                                        documentId,
+                                        scheduleData["title"] as String,
+                                        scheduleData["startDate"] as String,
+                                        scheduleData["endDate"] as String,
+                                        scheduleData["alarms"] as List<String>
+                                    )
+                                }
+
+                                Toast.makeText(
+                                    this,
+                                    "일정이 수정되었습니다.",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+
+                                finish()
                             }
                             .addOnFailureListener { e ->
-                                e.printStackTrace()
+
+                                btnSave.isEnabled = true
 
                                 Toast.makeText(
                                     this,
-                                    "일정 수정에 실패했습니다.",
-                                    Toast.LENGTH_SHORT
+                                    "일정 수정에 실패했습니다: ${e.message}",
+                                    Toast.LENGTH_LONG
                                 ).show()
+
+                                android.util.Log.e(
+                                    "SCHEDULE_UPDATE",
+                                    "일정 수정 실패",
+                                    e
+                                )
                             }
                     }
                     .addOnFailureListener { e ->
-                        e.printStackTrace()
+
+                        btnSave.isEnabled = true
 
                         Toast.makeText(
                             this,
-                            "일정 정보를 확인하지 못했습니다.",
+                            "기존 일정 정보를 확인하지 못했습니다.",
                             Toast.LENGTH_SHORT
                         ).show()
+
+                        android.util.Log.e(
+                            "SCHEDULE_UPDATE",
+                            "기존 일정 조회 실패",
+                            e
+                        )
                     }
 
             } else {
 
-                // 현재 로그인한 사용자의 일정만 조회
-                db.collection("medicationsSchedules")
-                    .whereEqualTo("userId", userId)
-                    .get()
-                    .addOnSuccessListener { querySnapshot ->
+                // 신규 일정 등록
+                collection.add(scheduleData)
+                    .addOnSuccessListener { documentReference ->
 
-                        if (!isSameUser(userId)) {
-                            handleAccountChanged()
-                            return@addOnSuccessListener
-                        }
+                        val newDocumentId = documentReference.id
 
-                        // 현재 사용자 소유의 동일한 제목·유형 일정만 찾기
-                        val existingDoc = querySnapshot.documents.firstOrNull {
-                            it.getString("userId") == userId &&
-                                    it.getString("title") == title &&
-                                    it.getString("type") == selectedType
-                        }
+                        // 복약 일정인 경우에만 알람 예약
+                        if (
+                            scheduleData["type"] == "medicine"
+                        ) {
 
-                        if (existingDoc != null) {
-
-                            val docId = existingDoc.id
-
-                            // 기존 문서의 소유자 재확인
-                            if (existingDoc.getString("userId") != userId) {
-                                Toast.makeText(
-                                    this,
-                                    "해당 일정을 수정할 권한이 없습니다.",
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                                return@addOnSuccessListener
-                            }
-
-                            val existingAlarms =
-                                existingDoc.get("alarms") as? List<String>
-                                    ?: listOf()
-
-                            val mergedAlarms =
-                                (existingAlarms + alarmsToSave).distinct()
-
-                            val updateData = mutableMapOf<String, Any>(
-                                "alarms" to mergedAlarms,
-                                "startDate" to startDate,
-                                "endDate" to endDate
+                            scheduleMedicationAlarms(
+                                this,
+                                newDocumentId,
+                                scheduleData["title"] as String,
+                                scheduleData["startDate"] as String,
+                                scheduleData["endDate"] as String,
+                                scheduleData["alarms"] as List<String>
                             )
-
-                            if (selectedType == "medicine") {
-                                for (alarmTime in mergedAlarms) {
-                                    val statusKey =
-                                        "status_${alarmTime.replace(":", "_").replace(" ", "_")}"
-
-                                    updateData[statusKey] = "EXPECTED"
-                                }
-                            }
-
-                            if (!isSameUser(userId)) {
-                                handleAccountChanged()
-                                return@addOnSuccessListener
-                            }
-
-                            db.collection("medicationsSchedules")
-                                .document(docId)
-                                .update(updateData)
-                                .addOnSuccessListener {
-
-                                    if (!isSameUser(userId)) {
-                                        handleAccountChanged()
-                                        return@addOnSuccessListener
-                                    }
-
-                                    registerAlarmsForSchedule(
-                                        startDate,
-                                        endDate,
-                                        mergedAlarms,
-                                        title,
-                                        selectedType,
-                                        docId
-                                    )
-
-                                    navigateToRegisteredScreen(
-                                        selectedType,
-                                        title,
-                                        startDate,
-                                        endDate
-                                    )
-                                }
-                                .addOnFailureListener { e ->
-                                    e.printStackTrace()
-
-                                    Toast.makeText(
-                                        this,
-                                        "일정 저장에 실패했습니다.",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                }
-
-                        } else {
-
-                            // 새로운 일정 생성
-                            val scheduleData = hashMapOf<String, Any>(
-                                "userId" to userId,
-                                "title" to title,
-                                "type" to selectedType,
-                                "startDate" to startDate,
-                                "endDate" to endDate,
-                                "alarms" to alarmsToSave,
-                                "timestamp" to FieldValue.serverTimestamp()
-                            )
-
-                            if (selectedType == "medicine") {
-                                for (alarmTime in alarmsToSave) {
-                                    val statusKey =
-                                        "status_${alarmTime.replace(":", "_").replace(" ", "_")}"
-
-                                    scheduleData[statusKey] = "EXPECTED"
-                                }
-                            }
-
-                            if (!isSameUser(userId)) {
-                                handleAccountChanged()
-                                return@addOnSuccessListener
-                            }
-
-                            db.collection("medicationsSchedules")
-                                .add(scheduleData)
-                                .addOnSuccessListener { docRef ->
-
-                                    if (!isSameUser(userId)) {
-                                        handleAccountChanged()
-                                        return@addOnSuccessListener
-                                    }
-
-                                    registerAlarmsForSchedule(
-                                        startDate,
-                                        endDate,
-                                        alarmsToSave,
-                                        title,
-                                        selectedType,
-                                        docRef.id
-                                    )
-
-                                    navigateToRegisteredScreen(
-                                        selectedType,
-                                        title,
-                                        startDate,
-                                        endDate
-                                    )
-                                }
-                                .addOnFailureListener { e ->
-                                    e.printStackTrace()
-
-                                    Toast.makeText(
-                                        this,
-                                        "일정 등록에 실패했습니다.",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                }
                         }
-                    }
-                    .addOnFailureListener { e ->
-                        e.printStackTrace()
 
                         Toast.makeText(
                             this,
-                            "기존 일정을 확인하지 못했습니다.",
+                            "일정이 등록되었습니다.",
                             Toast.LENGTH_SHORT
                         ).show()
+
+                        finish()
+                    }
+                    .addOnFailureListener { e ->
+
+                        btnSave.isEnabled = true
+
+                        Toast.makeText(
+                            this,
+                            "일정 저장에 실패했습니다: ${e.message}",
+                            Toast.LENGTH_LONG
+                        ).show()
+
+                        android.util.Log.e(
+                            "SCHEDULE_SAVE",
+                            "일정 저장 실패",
+                            e
+                        )
                     }
             }
         }
-
-        renderAlarmTimes()
     }
 
-    // 현재 로그인 계정이 처음 작업을 시작했을 때의 계정과 같은지 확인
-    private fun isSameUser(userId: String): Boolean {
-        return auth.currentUser?.uid == userId
-    }
+    // =====================================
+    // 복약 알람 예약 및 취소
+    // =====================================
 
-    // 작업 중 로그아웃되었거나 계정이 바뀐 경우 로그인 화면으로 이동
-    private fun handleAccountChanged() {
-        Toast.makeText(
-            this,
-            "로그인 계정이 변경되었습니다. 다시 로그인해 주세요.",
-            Toast.LENGTH_SHORT
-        ).show()
+    companion object {
 
-        moveToLogin()
-    }
+        // 일정 ID + 날짜 + 시간으로 고유한 알람 ID 생성
+        private fun createAlarmId(
+            documentId: String,
+            date: String,
+            time: String
+        ): Int {
 
-    private fun moveToLogin() {
-        val intent = Intent(this, LoginActivity::class.java).apply {
-            flags =
-                Intent.FLAG_ACTIVITY_NEW_TASK or
-                        Intent.FLAG_ACTIVITY_CLEAR_TASK
+            return (
+                    ("$documentId|$date|$time").hashCode()
+                        .and(0x7FFFFFFF) % 1_000_000
+                    ) + 1
         }
 
-        startActivity(intent)
-        finish()
-    }
+        // 오전/오후 시간을 24시간제로 변환
+        private fun convertTo24Hour(time: String): Pair<Int, Int>? {
 
-    private fun checkExactAlarmPermission() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val regex = Regex("""^(오전|오후)\s*(\d{1,2}):(\d{2})$""")
+            val match = regex.matchEntire(time) ?: return null
+
+            val amPm = match.groupValues[1]
+            val hour = match.groupValues[2].toIntOrNull() ?: return null
+            val minute = match.groupValues[3].toIntOrNull() ?: return null
+
+            if (hour !in 1..12 || minute !in 0..59) return null
+
+            val hour24 = when {
+                amPm == "오전" && hour == 12 -> 0
+                amPm == "오후" && hour != 12 -> hour + 12
+                else -> hour
+            }
+
+            return Pair(hour24, minute)
+        }
+
+        // 알람 예약
+        fun scheduleMedicationAlarms(
+            context: Context,
+            documentId: String,
+            medicineName: String,
+            startDate: String,
+            endDate: String,
+            alarmTimes: List<String>
+        ) {
 
             val alarmManager =
-                getSystemService(Context.ALARM_SERVICE) as AlarmManager
+                context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
 
-            if (!alarmManager.canScheduleExactAlarms()) {
+            val dateFormat = SimpleDateFormat(
+                "yyyy-MM-dd",
+                Locale.KOREA
+            ).apply {
+                isLenient = false
+            }
 
-                AlertDialog.Builder(this)
-                    .setTitle("복약 알림 권한 안내")
-                    .setMessage(
-                        "약 먹을 시간에 맞춰 정확하게 알려드리기 위해 권한 허용이 필요합니다.\n\n" +
-                                "[설정하러 가기]를 누르신 후 화면에서 스위치를 열어 허용해 주세요."
-                    )
-                    .setPositiveButton("설정하러 가기") { _, _ ->
+            try {
+
+                val start = dateFormat.parse(startDate) ?: return
+                val end = dateFormat.parse(endDate) ?: return
+
+                val calendar = Calendar.getInstance().apply {
+                    time = start
+                    set(Calendar.HOUR_OF_DAY, 0)
+                    set(Calendar.MINUTE, 0)
+                    set(Calendar.SECOND, 0)
+                    set(Calendar.MILLISECOND, 0)
+                }
+
+                val lastCalendar = Calendar.getInstance().apply {
+                    time = end
+                    set(Calendar.HOUR_OF_DAY, 0)
+                    set(Calendar.MINUTE, 0)
+                    set(Calendar.SECOND, 0)
+                    set(Calendar.MILLISECOND, 0)
+                }
+
+                while (!calendar.after(lastCalendar)) {
+
+                    val date = dateFormat.format(calendar.time)
+
+                    for (alarmTime in alarmTimes.distinct()) {
+
+                        val convertedTime =
+                            convertTo24Hour(alarmTime) ?: continue
+
+                        val triggerCalendar =
+                            calendar.clone() as Calendar
+
+                        triggerCalendar.set(
+                            Calendar.HOUR_OF_DAY,
+                            convertedTime.first
+                        )
+
+                        triggerCalendar.set(
+                            Calendar.MINUTE,
+                            convertedTime.second
+                        )
+
+                        triggerCalendar.set(Calendar.SECOND, 0)
+                        triggerCalendar.set(Calendar.MILLISECOND, 0)
+
+                        // 이미 지난 시간은 예약하지 않음
+                        if (
+                            triggerCalendar.timeInMillis <=
+                            System.currentTimeMillis()
+                        ) {
+                            continue
+                        }
+
+                        val alarmId = createAlarmId(
+                            documentId,
+                            date,
+                            alarmTime
+                        )
+
+                        val intent = Intent(
+                            context,
+                            AlarmReceiver::class.java
+                        ).apply {
+
+                            action = AlarmReceiver.ACTION_ALARM
+
+                            putExtra("medicine_name", medicineName)
+                            putExtra("medicine_time", alarmTime)
+                            putExtra("medicine_type", "medicine")
+                            putExtra("document_id", documentId)
+
+                            putExtra(
+                                "schedule_year",
+                                calendar.get(Calendar.YEAR)
+                            )
+
+                            putExtra(
+                                "schedule_month",
+                                calendar.get(Calendar.MONTH) + 1
+                            )
+
+                            putExtra(
+                                "schedule_day",
+                                calendar.get(Calendar.DAY_OF_MONTH)
+                            )
+
+                            putExtra("notification_id", alarmId)
+                        }
+
+                        val pendingIntent =
+                            PendingIntent.getBroadcast(
+                                context,
+                                alarmId,
+                                intent,
+                                PendingIntent.FLAG_UPDATE_CURRENT or
+                                        PendingIntent.FLAG_IMMUTABLE
+                            )
 
                         try {
-                            val intent = Intent(
-                                Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM
-                            ).apply {
-                                data = android.net.Uri.parse("package:$packageName")
+
+                            if (
+                                Build.VERSION.SDK_INT >=
+                                Build.VERSION_CODES.S &&
+                                !alarmManager.canScheduleExactAlarms()
+                            ) {
+
+                                // 정확한 알람 권한이 없으면 근사 알람 사용
+                                alarmManager.setAndAllowWhileIdle(
+                                    AlarmManager.RTC_WAKEUP,
+                                    triggerCalendar.timeInMillis,
+                                    pendingIntent
+                                )
+
+                            } else {
+
+                                alarmManager.setExactAndAllowWhileIdle(
+                                    AlarmManager.RTC_WAKEUP,
+                                    triggerCalendar.timeInMillis,
+                                    pendingIntent
+                                )
                             }
 
-                            startActivity(intent)
+                            android.util.Log.d(
+                                "MEDICINE_ALARM",
+                                "알람 예약: $medicineName / $date / $alarmTime"
+                            )
 
-                        } catch (e: Exception) {
-                            e.printStackTrace()
+                        } catch (e: SecurityException) {
+
+                            android.util.Log.e(
+                                "MEDICINE_ALARM",
+                                "알람 권한 오류",
+                                e
+                            )
+
+                            try {
+                                alarmManager.setAndAllowWhileIdle(
+                                    AlarmManager.RTC_WAKEUP,
+                                    triggerCalendar.timeInMillis,
+                                    pendingIntent
+                                )
+                            } catch (fallbackError: Exception) {
+                                android.util.Log.e(
+                                    "MEDICINE_ALARM",
+                                    "알람 예약 실패",
+                                    fallbackError
+                                )
+                            }
                         }
                     }
-                    .setNegativeButton("취소", null)
-                    .show()
+
+                    calendar.add(Calendar.DAY_OF_MONTH, 1)
+                }
+
+            } catch (e: Exception) {
+
+                android.util.Log.e(
+                    "MEDICINE_ALARM",
+                    "알람 날짜 처리 실패",
+                    e
+                )
             }
         }
-    }
 
-    private fun navigateToRegisteredScreen(
-        type: String,
-        title: String,
-        startDate: String,
-        endDate: String
-    ) {
-        val intent = Intent(
-            this,
-            ScheduleRegisteredActivity::class.java
-        ).apply {
-            putExtra("scheduleType", type)
-            putExtra("title", title)
-            putExtra("startDate", startDate)
-            putExtra("endDate", endDate)
-        }
+        // 기존 알람 예약 취소
+        fun cancelMedicationAlarms(
+            context: Context,
+            documentId: String,
+            startDate: String,
+            endDate: String,
+            alarmTimes: List<String>
+        ) {
 
-        startActivity(intent)
-        finish()
-    }
+            val alarmManager =
+                context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
 
-    private fun registerAlarmsForSchedule(
-        startDateStr: String,
-        endDateStr: String,
-        alarms: List<String>,
-        title: String,
-        type: String,
-        docId: String
-    ) {
-        try {
-            val startParts = startDateStr.split("-").map { it.trim() }
-            val endParts = endDateStr.split("-").map { it.trim() }
+            val dateFormat = SimpleDateFormat(
+                "yyyy-MM-dd",
+                Locale.KOREA
+            ).apply {
+                isLenient = false
+            }
 
-            if (startParts.size >= 3 && endParts.size >= 3) {
+            try {
 
-                val startCal = Calendar.getInstance().apply {
-                    set(
-                        startParts[0].toInt(),
-                        startParts[1].toInt() - 1,
-                        startParts[2].toInt(),
-                        0,
-                        0,
-                        0
-                    )
+                val start = dateFormat.parse(startDate) ?: return
+                val end = dateFormat.parse(endDate) ?: return
 
+                val calendar = Calendar.getInstance().apply {
+                    time = start
+                    set(Calendar.HOUR_OF_DAY, 0)
+                    set(Calendar.MINUTE, 0)
+                    set(Calendar.SECOND, 0)
                     set(Calendar.MILLISECOND, 0)
                 }
 
-                val endCal = Calendar.getInstance().apply {
-                    set(
-                        endParts[0].toInt(),
-                        endParts[1].toInt() - 1,
-                        endParts[2].toInt(),
-                        0,
-                        0,
-                        0
-                    )
-
+                val lastCalendar = Calendar.getInstance().apply {
+                    time = end
+                    set(Calendar.HOUR_OF_DAY, 0)
+                    set(Calendar.MINUTE, 0)
+                    set(Calendar.SECOND, 0)
                     set(Calendar.MILLISECOND, 0)
                 }
 
-                var dayCount = 0
+                while (!calendar.after(lastCalendar)) {
 
-                while (!startCal.after(endCal)) {
+                    val date = dateFormat.format(calendar.time)
 
-                    val y = startCal.get(Calendar.YEAR)
-                    val m = startCal.get(Calendar.MONTH) + 1
-                    val d = startCal.get(Calendar.DAY_OF_MONTH)
+                    for (alarmTime in alarmTimes.distinct()) {
 
-                    for ((timeIndex, timeStr) in alarms.withIndex()) {
-
-                        val requestCode =
-                            (docId.hashCode() and 0xfffffff) +
-                                    (dayCount * 1000) +
-                                    (timeIndex * 10)
-
-                        scheduleSingleAlarm(
-                            y,
-                            m,
-                            d,
-                            timeStr,
-                            title,
-                            type,
-                            docId,
-                            requestCode
+                        val alarmId = createAlarmId(
+                            documentId,
+                            date,
+                            alarmTime
                         )
+
+                        val intent = Intent(
+                            context,
+                            AlarmReceiver::class.java
+                        ).apply {
+                            action = AlarmReceiver.ACTION_ALARM
+                        }
+
+                        val pendingIntent =
+                            PendingIntent.getBroadcast(
+                                context,
+                                alarmId,
+                                intent,
+                                PendingIntent.FLAG_NO_CREATE or
+                                        PendingIntent.FLAG_IMMUTABLE
+                            )
+
+                        if (pendingIntent != null) {
+                            alarmManager.cancel(pendingIntent)
+                            pendingIntent.cancel()
+                        }
                     }
 
-                    startCal.add(Calendar.DATE, 1)
-                    dayCount++
+                    calendar.add(Calendar.DAY_OF_MONTH, 1)
                 }
-            }
 
-        } catch (e: Exception) {
-            e.printStackTrace()
+                android.util.Log.d(
+                    "MEDICINE_ALARM",
+                    "기존 알람 취소 완료: $documentId"
+                )
+
+            } catch (e: Exception) {
+
+                android.util.Log.e(
+                    "MEDICINE_ALARM",
+                    "알람 취소 실패",
+                    e
+                )
+            }
         }
     }
 
-    private fun scheduleSingleAlarm(
-        year: Int,
-        month: Int,
-        day: Int,
-        timeStr: String,
-        title: String,
-        type: String,
-        docId: String,
-        requestCode: Int
+    // =====================================
+    // 기존 일정 데이터 불러오기
+    // =====================================
+
+    private fun loadScheduleDataForEdit(
+        documentId: String,
+        alarmTimeContainer: LinearLayout,
+        btnSave: Button
     ) {
-        val alarmManager =
-            getSystemService(Context.ALARM_SERVICE) as AlarmManager
 
-        try {
-            val parts = timeStr.trim().split(" ")
+        val currentUser =
+            FirebaseAuth.getInstance().currentUser
 
-            if (parts.size < 2) return
+        if (currentUser == null) {
 
-            val amPm = parts[0]
-            val timeSubParts = parts[1].split(":")
+            Toast.makeText(
+                this,
+                "로그인이 필요합니다.",
+                Toast.LENGTH_SHORT
+            ).show()
 
-            var hour = timeSubParts[0].toInt()
-            val minute = timeSubParts[1].toInt()
-
-            if (amPm.contains("오후") && hour < 12) {
-                hour += 12
-            } else if (amPm.contains("오전") && hour == 12) {
-                hour = 0
-            }
-
-            val calendar = Calendar.getInstance().apply {
-                set(year, month - 1, day, hour, minute, 0)
-                set(Calendar.MILLISECOND, 0)
-            }
-
-            val now = System.currentTimeMillis()
-
-            Log.d(
-                "ALARM_SET_DEBUG",
-                "설정 시각: ${calendar.time}, 현재 시각: ${Calendar.getInstance().time}"
-            )
-
-            if (calendar.timeInMillis > now) {
-
-                val intent = Intent(
-                    this,
-                    AlarmReceiver::class.java
-                ).apply {
-                    action = AlarmReceiver.ACTION_ALARM
-
-                    putExtra("medicine_name", title)
-                    putExtra("medicine_time", timeStr)
-                    putExtra("medicine_type", type)
-                    putExtra("group_id", docId)
-                    putExtra("document_id", docId)
-                    putExtra("notification_id", requestCode)
-                    putExtra("schedule_year", year)
-                    putExtra("schedule_month", month)
-                    putExtra("schedule_day", day)
-                }
-
-                val pendingIntent = PendingIntent.getBroadcast(
-                    this,
-                    requestCode,
-                    intent,
-                    PendingIntent.FLAG_UPDATE_CURRENT or
-                            PendingIntent.FLAG_IMMUTABLE
-                )
-
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-
-                    if (alarmManager.canScheduleExactAlarms()) {
-
-                        alarmManager.setExactAndAllowWhileIdle(
-                            AlarmManager.RTC_WAKEUP,
-                            calendar.timeInMillis,
-                            pendingIntent
-                        )
-
-                    } else {
-
-                        alarmManager.setAndAllowWhileIdle(
-                            AlarmManager.RTC_WAKEUP,
-                            calendar.timeInMillis,
-                            pendingIntent
-                        )
-                    }
-
-                } else {
-
-                    alarmManager.setExactAndAllowWhileIdle(
-                        AlarmManager.RTC_WAKEUP,
-                        calendar.timeInMillis,
-                        pendingIntent
-                    )
-                }
-
-            } else {
-
-                Log.w(
-                    "ALARM_SET_DEBUG",
-                    "지나간 시간이므로 알람이 예약되지 않았습니다: $timeStr"
-                )
-            }
-
-        } catch (e: Exception) {
-            e.printStackTrace()
-        }
-    }
-
-    // 기존 일정 불러오기
-    private fun loadScheduleDataForEdit(docId: String) {
-
-        val userId = auth.currentUser?.uid
-
-        if (userId == null) {
-            moveToLogin()
+            finish()
             return
         }
 
         val db = FirebaseFirestore.getInstance()
 
         db.collection("medicationsSchedules")
-            .document(docId)
+            .document(documentId)
             .get()
             .addOnSuccessListener { document ->
 
-                if (!isSameUser(userId)) {
-                    handleAccountChanged()
+                if (!document.exists()) {
+
+                    Toast.makeText(
+                        this,
+                        "해당 일정을 찾을 수 없습니다.",
+                        Toast.LENGTH_SHORT
+                    ).show()
+
+                    finish()
                     return@addOnSuccessListener
                 }
 
-                if (document.exists()) {
+                // 다른 사용자의 일정 수정 방지
+                val savedUserId =
+                    document.getString("userId")
 
-                    if (document.getString("userId") != userId) {
+                if (savedUserId != currentUser.uid) {
 
-                        Toast.makeText(
-                            this,
-                            "이 일정을 수정할 권한이 없습니다.",
-                            Toast.LENGTH_SHORT
-                        ).show()
+                    Toast.makeText(
+                        this,
+                        "해당 일정을 수정할 권한이 없습니다.",
+                        Toast.LENGTH_SHORT
+                    ).show()
 
-                        finish()
-                        return@addOnSuccessListener
-                    }
+                    finish()
+                    return@addOnSuccessListener
+                }
 
-                    val type =
-                        document.getString("type") ?: "hospital"
+                // 기존 데이터 가져오기
+                val title =
+                    document.getString("title") ?: ""
 
-                    val title =
-                        document.getString("title") ?: ""
+                val type =
+                    document.getString("type") ?: "medicine"
 
-                    val startDate =
-                        document.getString("startDate") ?: ""
+                val startDate =
+                    document.getString("startDate") ?: ""
 
-                    val endDate =
-                        document.getString("endDate") ?: ""
+                val endDate =
+                    document.getString("endDate") ?: ""
 
-                    val alarms =
-                        document.get("alarms") as? List<String>
-                            ?: listOf()
+                val scheduleTime =
+                    document.getString("scheduleTime")
+                        ?: "오전 09:00"
 
-                    switchType(type)
+                // ---------------------------------
+                // 내원 일정 불러오기
+                // ---------------------------------
 
-                    if (type == "hospital") {
+                if (type == "hospital") {
 
-                        inputHospitalTitle.setText(title)
-                        hospitalDateText.text = startDate
+                    findViewById<TextView>(
+                        R.id.btnTypeHospital
+                    ).performClick()
 
-                        if (alarms.isNotEmpty()) {
-                            hospitalTimeText.text = alarms[0]
+                    findViewById<EditText>(
+                        R.id.inputHospitalTitle
+                    ).setText(title)
+
+                    selectedHospitalDate = startDate
+
+                    findViewById<TextView>(
+                        R.id.hospitalDateText
+                    ).text = startDate
+
+                    findViewById<TextView>(
+                        R.id.hospitalTimeText
+                    ).text = scheduleTime
+                }
+
+                // ---------------------------------
+                // 복약 일정 불러오기
+                // ---------------------------------
+
+                else if (type == "medicine") {
+
+                    findViewById<TextView>(
+                        R.id.btnTypeMedicine
+                    ).performClick()
+
+                    findViewById<EditText>(
+                        R.id.inputMedicineName
+                    ).setText(title)
+
+                    selectedStartDate = startDate
+                    selectedEndDate = endDate
+
+                    findViewById<TextView>(
+                        R.id.medStartDateText
+                    ).text = startDate
+
+                    findViewById<TextView>(
+                        R.id.medEndDateText
+                    ).text = endDate
+
+                    // 처음 자동 생성된 오전 9시 행 제거
+                    alarmTimeContainer.removeAllViews()
+
+                    // 기존 알람 시간 불러오기
+                    val savedAlarms =
+                        document.get("alarms") as? List<*>
+
+                    if (!savedAlarms.isNullOrEmpty()) {
+
+                        savedAlarms.forEach { alarm ->
+
+                            val alarmTime = alarm as? String
+
+                            if (alarmTime != null) {
+
+                                addAlarmTimeRow(
+                                    alarmTimeContainer,
+                                    alarmTime
+                                )
+                            }
                         }
 
                     } else {
 
-                        inputMedicineName.setText(title)
-                        medStartDateText.text = startDate
-                        medEndDateText.text = endDate
-
-                        alarmTimeList.clear()
-                        alarmTimeList.addAll(alarms)
-
-                        renderAlarmTimes()
+                        // 기존 알람이 없다면 기본 시간 표시
+                        addAlarmTimeRow(
+                            alarmTimeContainer,
+                            "오전 09:00"
+                        )
                     }
+                }
 
-                } else {
+                // ---------------------------------
+                // 알 수 없는 일정 유형
+                // ---------------------------------
+
+                else {
 
                     Toast.makeText(
                         this,
-                        "일정을 찾을 수 없습니다.",
+                        "알 수 없는 일정 유형입니다.",
                         Toast.LENGTH_SHORT
                     ).show()
 
@@ -824,86 +1140,41 @@ class ScheduleAddActivity : AppCompatActivity() {
             }
             .addOnFailureListener { e ->
 
-                e.printStackTrace()
-
                 Toast.makeText(
                     this,
                     "일정 정보를 불러오지 못했습니다.",
                     Toast.LENGTH_SHORT
                 ).show()
 
+                android.util.Log.e(
+                    "SCHEDULE_LOAD",
+                    "일정 불러오기 실패",
+                    e
+                )
+
                 finish()
             }
     }
 
-    private fun switchType(type: String) {
+    // =====================================
+    // 날짜 선택 다이얼로그
+    // =====================================
 
-        selectedType = type
-
-        if (type == "hospital") {
-
-            btnTypeHospital.background =
-                ContextCompat.getDrawable(
-                    this,
-                    R.drawable.toggle_selected_bg
-                )
-
-            btnTypeHospital.setTextColor(Color.WHITE)
-
-            btnTypeMedicine.background =
-                ContextCompat.getDrawable(
-                    this,
-                    R.drawable.rounded_white_box
-                )
-
-            btnTypeMedicine.setTextColor(
-                Color.parseColor("#1A1A1A")
-            )
-
-            hospitalForm.visibility = View.VISIBLE
-            medicineForm.visibility = View.GONE
-
-        } else {
-
-            btnTypeMedicine.background =
-                ContextCompat.getDrawable(
-                    this,
-                    R.drawable.toggle_selected_bg
-                )
-
-            btnTypeMedicine.setTextColor(Color.WHITE)
-
-            btnTypeHospital.background =
-                ContextCompat.getDrawable(
-                    this,
-                    R.drawable.rounded_white_box
-                )
-
-            btnTypeHospital.setTextColor(
-                Color.parseColor("#1A1A1A")
-            )
-
-            medicineForm.visibility = View.VISIBLE
-            hospitalForm.visibility = View.GONE
-        }
-    }
-
-    private fun showDatePicker(targetText: TextView) {
+    private fun showDatePicker(
+        onDateSelected: (Int, Int, Int) -> Unit
+    ) {
 
         val calendar = Calendar.getInstance()
 
         DatePickerDialog(
             this,
-            { _, year, month, day ->
+            { _, year, month, dayOfMonth ->
 
-                targetText.text = String.format(
-                    Locale.KOREA,
-                    "%04d-%02d-%02d",
+                onDateSelected(
                     year,
                     month + 1,
-                    day
+                    dayOfMonth
                 )
-
             },
             calendar.get(Calendar.YEAR),
             calendar.get(Calendar.MONTH),
@@ -911,20 +1182,285 @@ class ScheduleAddActivity : AppCompatActivity() {
         ).show()
     }
 
-    private fun showCustomTimePickerDialog(
-        initialTime: String = "오전 09:00",
-        onTimeSelected: (String) -> Unit
+    // =====================================
+    // 복약 알람 카드 추가
+    // =====================================
+
+    private fun addAlarmTimeRow(
+        container: LinearLayout,
+        initialTime: String
     ) {
 
-        val dialogView = LayoutInflater.from(this)
-            .inflate(R.layout.dialog_time_picker, null)
+        // 알람 카드 전체
+        val alarmRow = LinearLayout(this).apply {
 
-        val dialog = AlertDialog.Builder(this)
-            .setView(dialogView)
-            .create()
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
 
-        dialog.window?.setBackgroundDrawable(
-            ColorDrawable(Color.TRANSPARENT)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                bottomMargin = 12.dp()
+            }
+
+            setPadding(
+                12.dp(),
+                12.dp(),
+                12.dp(),
+                12.dp()
+            )
+
+            background = GradientDrawable().apply {
+                setColor(0xFFFFFFFF.toInt())
+                cornerRadius = 22.dp().toFloat()
+                setStroke(1.dp(), 0xFFEDF0F5.toInt())
+            }
+
+            elevation = 2.dp().toFloat()
+        }
+
+        // 알람 시간 표시
+        val timeText = TextView(this).apply {
+
+            layoutParams = LinearLayout.LayoutParams(
+                0,
+                44.dp(),
+                1f
+            )
+
+            text = initialTime
+            setTextColor(0xFF333B4F.toInt())
+            textSize = 14f
+
+            setTypeface(
+                null,
+                Typeface.BOLD
+            )
+
+            setPadding(
+                4.dp(),
+                0,
+                4.dp(),
+                0
+            )
+
+            gravity = Gravity.CENTER_VERTICAL
+
+            setOnClickListener {
+                showTimeButtonDialog(this)
+            }
+        }
+
+        // 알람 활성화 스위치
+        val alarmSwitch = SwitchCompat(this).apply {
+
+            layoutParams = LinearLayout.LayoutParams(
+                48.dp(),
+                44.dp()
+            ).apply {
+                marginStart = 4.dp()
+                marginEnd = 5.dp()
+            }
+
+            isChecked = true
+
+            showText = false
+            textOn = ""
+            textOff = ""
+
+            thumbTintList = ColorStateList(
+                arrayOf(
+                    intArrayOf(android.R.attr.state_checked),
+                    intArrayOf()
+                ),
+                intArrayOf(
+                    0xFFFFFFFF.toInt(),
+                    0xFFFFFFFF.toInt()
+                )
+            )
+
+            trackTintList = ColorStateList(
+                arrayOf(
+                    intArrayOf(android.R.attr.state_checked),
+                    intArrayOf()
+                ),
+                intArrayOf(
+                    0xFF6688C7.toInt(),
+                    0xFFD9DDE5.toInt()
+                )
+            )
+
+            contentDescription = "알람 활성화"
+        }
+
+        // 위로 이동
+        val btnUp = createAlarmControlButton(
+            "▲",
+            "위로 이동",
+            "move"
+        )
+
+        btnUp.setOnClickListener {
+            moveAlarmRow(alarmRow, container, -1)
+        }
+
+        // 아래로 이동
+        val btnDown = createAlarmControlButton(
+            "▼",
+            "아래로 이동",
+            "move"
+        )
+
+        btnDown.setOnClickListener {
+            moveAlarmRow(alarmRow, container, 1)
+        }
+
+        // 삭제
+        val btnDelete = createAlarmControlButton(
+            "×",
+            "알람 삭제",
+            "delete"
+        )
+
+        btnDelete.setOnClickListener {
+            container.removeView(alarmRow)
+        }
+
+        // 카드 내부 구성
+        alarmRow.addView(timeText)
+        alarmRow.addView(alarmSwitch)
+
+        addControlWithMargin(alarmRow, btnUp)
+        addControlWithMargin(alarmRow, btnDown)
+        addControlWithMargin(alarmRow, btnDelete)
+
+        container.addView(alarmRow)
+    }
+
+    // =====================================
+    // 알람 이동 / 삭제 버튼 디자인
+    // =====================================
+
+    private fun createAlarmControlButton(
+        buttonText: String,
+        description: String,
+        type: String
+    ): TextView {
+
+        return TextView(this).apply {
+
+            layoutParams = LinearLayout.LayoutParams(
+                36.dp(),
+                40.dp()
+            )
+
+            text = buttonText
+            gravity = Gravity.CENTER
+
+            textSize = if (type == "delete") 23f else 15f
+
+            setTypeface(
+                null,
+                Typeface.BOLD
+            )
+
+            contentDescription = description
+
+            setTextColor(
+                if (type == "delete") {
+                    0xFFD65B65.toInt()
+                } else {
+                    0xFF405A83.toInt()
+                }
+            )
+
+            val backgroundColor =
+                if (type == "delete") {
+                    0xFFFFEEEE.toInt()
+                } else {
+                    0xFFEAF0FA.toInt()
+                }
+
+            background = GradientDrawable().apply {
+                setColor(backgroundColor)
+                cornerRadius = 14.dp().toFloat()
+            }
+
+            isClickable = true
+            isFocusable = true
+        }
+    }
+
+    // =====================================
+    // 버튼 사이 여백 설정
+    // =====================================
+
+    private fun addControlWithMargin(
+        row: LinearLayout,
+        button: TextView
+    ) {
+
+        val params = LinearLayout.LayoutParams(
+            button.layoutParams.width,
+            40.dp()
+        ).apply {
+            marginStart = 5.dp()
+        }
+
+        row.addView(button, params)
+    }
+
+    // =====================================
+    // 알람 행 위 / 아래 이동
+    // =====================================
+
+    private fun moveAlarmRow(
+        row: LinearLayout,
+        container: LinearLayout,
+        direction: Int
+    ) {
+
+        val currentIndex =
+            container.indexOfChild(row)
+
+        if (currentIndex == -1) return
+
+        val newIndex =
+            currentIndex + direction
+
+        if (
+            newIndex < 0 ||
+            newIndex >= container.childCount
+        ) {
+            return
+        }
+
+        container.removeViewAt(currentIndex)
+        container.addView(row, newIndex)
+    }
+
+    // =====================================
+    // dp를 px로 변환
+    // =====================================
+
+    private fun Int.dp(): Int {
+        return (
+                this * resources.displayMetrics.density
+                ).toInt()
+    }
+
+    // =====================================
+    // 커스텀 시간 선택 다이얼로그
+    // =====================================
+
+    private fun showTimeButtonDialog(
+        timeTextView: TextView
+    ) {
+
+        val dialogView = layoutInflater.inflate(
+            R.layout.dialog_time_picker,
+            null
         )
 
         val btnAm =
@@ -942,223 +1478,228 @@ class ScheduleAddActivity : AppCompatActivity() {
         val btnCancel =
             dialogView.findViewById<TextView>(R.id.btnCancel)
 
-        val btnOk =
+        val btnConfirm =
             dialogView.findViewById<TextView>(R.id.btnConfirm)
 
-        var isAm = true
+        // 기존 시간 불러오기
+        val previousTime =
+            timeTextView.text.toString()
 
-        try {
-            val parts = initialTime.trim().split(" ")
+        val timePattern =
+            Regex("""^(오전|오후)\s*(\d{1,2}):(\d{2})$""")
 
-            if (parts.size >= 2) {
+        val match =
+            timePattern.matchEntire(previousTime)
 
-                isAm = parts[0].contains("오전")
+        var isAm =
+            match?.groupValues?.get(1) != "오후"
 
-                val hm = parts[1].split(":")
+        etHour.setText(
+            match?.groupValues?.get(2) ?: "09"
+        )
 
-                if (hm.size >= 2) {
-                    etHour.setText(hm[0])
-                    etMinute.setText(hm[1])
-                }
-            }
+        etMinute.setText(
+            match?.groupValues?.get(3) ?: "00"
+        )
 
-        } catch (e: Exception) {
-
-            etHour.setText("09")
-            etMinute.setText("00")
-        }
-
-        val updateAmPmUI = {
+        // 오전 / 오후 선택 UI
+        fun updateAmPm() {
 
             if (isAm) {
 
                 btnAm.setBackgroundColor(
-                    Color.parseColor("#D0E1FD")
+                    0xFFD0E1FD.toInt()
                 )
 
                 btnAm.setTextColor(
-                    Color.parseColor("#1E2A5E")
+                    0xFF1E2A5E.toInt()
                 )
 
-                btnPm.setBackgroundColor(Color.TRANSPARENT)
+                btnPm.setBackgroundColor(
+                    0x00000000
+                )
 
                 btnPm.setTextColor(
-                    Color.parseColor("#49454F")
+                    0xFF49454F.toInt()
                 )
 
             } else {
 
                 btnPm.setBackgroundColor(
-                    Color.parseColor("#D0E1FD")
+                    0xFFD0E1FD.toInt()
                 )
 
                 btnPm.setTextColor(
-                    Color.parseColor("#1E2A5E")
+                    0xFF1E2A5E.toInt()
                 )
 
-                btnAm.setBackgroundColor(Color.TRANSPARENT)
+                btnAm.setBackgroundColor(
+                    0x00000000
+                )
 
                 btnAm.setTextColor(
-                    Color.parseColor("#49454F")
+                    0xFF49454F.toInt()
                 )
             }
         }
 
-        updateAmPmUI()
+        // 입력창 포커스 색상
+        fun updateInputFocus(selectedView: EditText) {
 
+            etHour.setBackgroundColor(
+                if (selectedView == etHour) {
+                    0xFFD0E1FD.toInt()
+                } else {
+                    0xFFFFFFFF.toInt()
+                }
+            )
+
+            etMinute.setBackgroundColor(
+                if (selectedView == etMinute) {
+                    0xFFD0E1FD.toInt()
+                } else {
+                    0xFFFFFFFF.toInt()
+                }
+            )
+
+            etHour.setTextColor(
+                if (selectedView == etHour) {
+                    0xFF1E2A5E.toInt()
+                } else {
+                    0xFF49454F.toInt()
+                }
+            )
+
+            etMinute.setTextColor(
+                if (selectedView == etMinute) {
+                    0xFF1E2A5E.toInt()
+                } else {
+                    0xFF49454F.toInt()
+                }
+            )
+        }
+
+        // 오전 선택
         btnAm.setOnClickListener {
+
             isAm = true
-            updateAmPmUI()
+            updateAmPm()
         }
 
+        // 오후 선택
         btnPm.setOnClickListener {
+
             isAm = false
-            updateAmPmUI()
+            updateAmPm()
         }
 
+        // 시 입력창 포커스
         etHour.setOnFocusChangeListener { _, hasFocus ->
 
             if (hasFocus) {
-
-                etHour.setBackgroundColor(
-                    Color.parseColor("#D0E1FD")
-                )
-
-                etMinute.setBackgroundColor(
-                    Color.parseColor("#F0F0F0")
-                )
+                updateInputFocus(etHour)
             }
         }
 
+        // 분 입력창 포커스
         etMinute.setOnFocusChangeListener { _, hasFocus ->
 
             if (hasFocus) {
-
-                etMinute.setBackgroundColor(
-                    Color.parseColor("#D0E1FD")
-                )
-
-                etHour.setBackgroundColor(
-                    Color.parseColor("#F0F0F0")
-                )
+                updateInputFocus(etMinute)
             }
         }
 
+        etHour.setOnClickListener {
+
+            etHour.requestFocus()
+            updateInputFocus(etHour)
+        }
+
+        etMinute.setOnClickListener {
+
+            etMinute.requestFocus()
+            updateInputFocus(etMinute)
+        }
+
+        // 초기 상태
+        updateAmPm()
+        updateInputFocus(etHour)
+
+        val dialog = AlertDialog.Builder(this)
+            .setView(dialogView)
+            .create()
+
+        // 취소
         btnCancel.setOnClickListener {
             dialog.dismiss()
         }
 
-        btnOk.setOnClickListener {
+        // 시간 확인
+        btnConfirm.setOnClickListener {
 
-            val period = if (isAm) "오전" else "오후"
+            val hour =
+                etHour.text.toString().toIntOrNull()
 
-            val rawHour =
-                etHour.text.toString().toIntOrNull() ?: 9
+            val minute =
+                etMinute.text.toString().toIntOrNull()
 
-            val rawMinute =
-                etMinute.text.toString().toIntOrNull() ?: 0
+            if (hour == null || hour !in 1..12) {
 
-            val hourStr = String.format(
+                Toast.makeText(
+                    this,
+                    "시간은 1~12 사이로 입력해 주세요.",
+                    Toast.LENGTH_SHORT
+                ).show()
+
+                etHour.requestFocus()
+                updateInputFocus(etHour)
+
+                return@setOnClickListener
+            }
+
+            if (minute == null || minute !in 0..59) {
+
+                Toast.makeText(
+                    this,
+                    "분은 0~59 사이로 입력해 주세요.",
+                    Toast.LENGTH_SHORT
+                ).show()
+
+                etMinute.requestFocus()
+                updateInputFocus(etMinute)
+
+                return@setOnClickListener
+            }
+
+            val amPm =
+                if (isAm) "오전" else "오후"
+
+            // 선택한 시간 표시
+            timeTextView.text = String.format(
                 Locale.KOREA,
-                "%02d",
-                rawHour
+                "%s %02d:%02d",
+                amPm,
+                hour,
+                minute
             )
 
-            val minuteStr = String.format(
-                Locale.KOREA,
-                "%02d",
-                rawMinute
+            // 키보드 닫기
+            val imm = getSystemService(
+                Context.INPUT_METHOD_SERVICE
+            ) as InputMethodManager
+
+            imm.hideSoftInputFromWindow(
+                etMinute.windowToken,
+                0
             )
-
-            val formatted = "$period $hourStr:$minuteStr"
-
-            onTimeSelected(formatted)
 
             dialog.dismiss()
         }
 
         dialog.show()
-    }
 
-    private fun renderAlarmTimes() {
-
-        alarmTimeContainer.removeAllViews()
-
-        for (i in alarmTimeList.indices) {
-
-            val time = alarmTimeList[i]
-
-            val rowView = LayoutInflater.from(this)
-                .inflate(
-                    R.layout.item_alarm_time_row,
-                    alarmTimeContainer,
-                    false
-                )
-
-            val timeText =
-                rowView.findViewById<TextView>(R.id.timeText)
-
-            val alarmSwitch =
-                rowView.findViewById<Switch>(R.id.alarmSwitch)
-
-            val btnUp =
-                rowView.findViewById<ImageView>(R.id.btnUp)
-
-            val btnDown =
-                rowView.findViewById<ImageView>(R.id.btnDown)
-
-            val btnDelete =
-                rowView.findViewById<ImageView>(R.id.btnDelete)
-
-            timeText.text = time
-            alarmSwitch.isChecked = true
-
-            timeText.setOnClickListener {
-
-                showCustomTimePickerDialog(time) { newFormattedTime ->
-
-                    alarmTimeList[i] = newFormattedTime
-
-                    renderAlarmTimes()
-                }
-            }
-
-            btnDelete.setOnClickListener {
-
-                alarmTimeList.removeAt(i)
-
-                renderAlarmTimes()
-            }
-
-            btnUp.setOnClickListener {
-
-                if (i > 0) {
-
-                    Collections.swap(
-                        alarmTimeList,
-                        i,
-                        i - 1
-                    )
-
-                    renderAlarmTimes()
-                }
-            }
-
-            btnDown.setOnClickListener {
-
-                if (i < alarmTimeList.size - 1) {
-
-                    Collections.swap(
-                        alarmTimeList,
-                        i,
-                        i + 1
-                    )
-
-                    renderAlarmTimes()
-                }
-            }
-
-            alarmTimeContainer.addView(rowView)
-        }
+        // 다이얼로그가 열린 뒤 시 입력창 포커스
+        etHour.requestFocus()
+        updateInputFocus(etHour)
     }
 }

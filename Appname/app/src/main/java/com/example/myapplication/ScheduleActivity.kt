@@ -192,7 +192,10 @@ class ScheduleActivity : AppCompatActivity() {
         val db = FirebaseFirestore.getInstance()
 
         // 현재 연결된 Firebase 프로젝트와 로그인 계정 확인
-        android.util.Log.d("FIREBASE_CHECK", "Project ID: ${com.google.firebase.FirebaseApp.getInstance().options.projectId}")
+        android.util.Log.d(
+            "FIREBASE_CHECK",
+            "Project ID: ${com.google.firebase.FirebaseApp.getInstance().options.projectId}"
+        )
         android.util.Log.d("FIREBASE_CHECK", "Current UID: $userId")
 
         db.collection("medicationsSchedules")
@@ -209,14 +212,14 @@ class ScheduleActivity : AppCompatActivity() {
                     android.util.Log.d(
                         "FIREBASE_CHECK",
                         """
-                    문서 ID: ${document.id}
-                    문서 userId: ${document.getString("userId")}
-                    제목: ${document.get("title")}
-                    startDate: ${document.get("startDate")}
-                    startDate 자료형: ${document.get("startDate")?.javaClass?.simpleName}
-                    endDate: ${document.get("endDate")}
-                    type: ${document.get("type")}
-                    """.trimIndent()
+                        문서 ID: ${document.id}
+                        문서 userId: ${document.getString("userId")}
+                        제목: ${document.get("title")}
+                        startDate: ${document.get("startDate")}
+                        startDate 자료형: ${document.get("startDate")?.javaClass?.simpleName}
+                        endDate: ${document.get("endDate")}
+                        type: ${document.get("type")}
+                        """.trimIndent()
                     )
                 }
 
@@ -818,12 +821,21 @@ class ScheduleActivity : AppCompatActivity() {
                     return@ownerCheck
                 }
 
-                val alarmsList =
+                // 기존 일정 정보 가져오기
+                val type = document.getString("type") ?: "hospital"
+                val startDate = document.getString("startDate") ?: ""
+                val endDate = document.getString("endDate")
+                    ?.takeIf { it.isNotEmpty() }
+                    ?: startDate
+
+                val oldAlarms =
                     (document.get("alarms") as? List<*>)
                         ?.mapNotNull { it as? String }
-                        ?.toMutableList()
-                        ?: mutableListOf()
+                        ?: emptyList()
 
+                val alarmsList = oldAlarms.toMutableList()
+
+                // 선택한 알람 제거
                 alarmsList.remove(targetAlarmTime)
 
                 if (!isSameUser(userId)) {
@@ -840,6 +852,17 @@ class ScheduleActivity : AppCompatActivity() {
                             if (!isSameUser(userId)) {
                                 handleAccountChanged()
                                 return@addOnSuccessListener
+                            }
+
+                            // 기존에 등록된 모든 알람 취소
+                            if (type == "medicine") {
+                                ScheduleAddActivity.cancelMedicationAlarms(
+                                    this,
+                                    documentId,
+                                    startDate,
+                                    endDate,
+                                    oldAlarms
+                                )
                             }
 
                             Toast.makeText(
@@ -863,12 +886,28 @@ class ScheduleActivity : AppCompatActivity() {
                 } else {
 
                     // 해당 알람만 삭제하고 나머지 알람 유지
-                    docRef.update("alarms", alarmsList)
+                    val updateData = hashMapOf<String, Any>(
+                        "alarms" to alarmsList,
+                        "scheduleTime" to alarmsList.first()
+                    )
+
+                    docRef.update(updateData)
                         .addOnSuccessListener {
 
                             if (!isSameUser(userId)) {
                                 handleAccountChanged()
                                 return@addOnSuccessListener
+                            }
+
+                            // 삭제한 알람만 AlarmManager에서 취소
+                            if (type == "medicine") {
+                                ScheduleAddActivity.cancelMedicationAlarms(
+                                    this,
+                                    documentId,
+                                    startDate,
+                                    endDate,
+                                    listOf(targetAlarmTime)
+                                )
                             }
 
                             Toast.makeText(
@@ -956,6 +995,22 @@ class ScheduleActivity : AppCompatActivity() {
                     return@ownerCheck
                 }
 
+                // 삭제 전에 알람 예약에 필요한 정보 보관
+                val type = document.getString("type") ?: "hospital"
+                val startDate = document.getString("startDate") ?: ""
+                val endDate = document.getString("endDate")
+                    ?.takeIf { it.isNotEmpty() }
+                    ?: startDate
+
+                val alarms =
+                    (document.get("alarms") as? List<*>)
+                        ?.mapNotNull { it as? String }
+                        ?: if (type == "medicine") {
+                            listOfNotNull(document.getString("scheduleTime"))
+                        } else {
+                            emptyList()
+                        }
+
                 if (!isSameUser(userId)) {
                     handleAccountChanged()
                     return@ownerCheck
@@ -967,6 +1022,17 @@ class ScheduleActivity : AppCompatActivity() {
                         if (!isSameUser(userId)) {
                             handleAccountChanged()
                             return@addOnSuccessListener
+                        }
+
+                        // Firestore 삭제 성공 후 등록된 알람도 모두 취소
+                        if (type == "medicine") {
+                            ScheduleAddActivity.cancelMedicationAlarms(
+                                this,
+                                documentId,
+                                startDate,
+                                endDate,
+                                alarms
+                            )
                         }
 
                         Toast.makeText(
