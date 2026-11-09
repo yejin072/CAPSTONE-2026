@@ -41,15 +41,15 @@ class HomeActivity : AppCompatActivity() {
         // 하단 네비게이션 탭 연결
         findViewById<LinearLayout>(R.id.tabMyInfo)?.setOnClickListener {
             startActivity(Intent(this, MyInfoActivity::class.java))
-            overridePendingTransition(R.anim.tab_enter, R.anim.tab_exit)
+            overridePendingTransition(0, 0)
         }
         findViewById<LinearLayout>(R.id.tabSchedule)?.setOnClickListener {
             startActivity(Intent(this, ScheduleActivity::class.java))
-            overridePendingTransition(R.anim.tab_enter, R.anim.tab_exit)
+            overridePendingTransition(0, 0)
         }
         findViewById<LinearLayout>(R.id.tabRecord)?.setOnClickListener {
             startActivity(Intent(this, ConsultationRecordActivity::class.java))
-            overridePendingTransition(R.anim.tab_enter, R.anim.tab_exit)
+            overridePendingTransition(0, 0)
         }
 
         // 오늘 날짜 계산 및 상단 날짜 텍스트뷰 설정

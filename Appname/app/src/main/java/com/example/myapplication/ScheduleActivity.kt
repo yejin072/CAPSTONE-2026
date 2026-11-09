@@ -78,16 +78,16 @@ class ScheduleActivity : AppCompatActivity() {
 
             findViewById<LinearLayout>(R.id.tabHome).setOnClickListener {
                 startActivity(Intent(this, HomeActivity::class.java))
-                overridePendingTransition(R.anim.tab_enter, R.anim.tab_exit)
+                overridePendingTransition(0, 0)
                 finish()
             }
             findViewById<LinearLayout>(R.id.tabRecord).setOnClickListener {
                 startActivity(Intent(this, ConsultationRecordActivity::class.java))
-                overridePendingTransition(R.anim.tab_enter, R.anim.tab_exit)
+                overridePendingTransition(0, 0)
             }
             findViewById<LinearLayout>(R.id.tabMyInfo).setOnClickListener {
                 startActivity(Intent(this, MyInfoActivity::class.java))
-                overridePendingTransition(R.anim.tab_enter, R.anim.tab_exit)
+                overridePendingTransition(0, 0)
             }
 
             setupWeekdayHeader()
