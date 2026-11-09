@@ -1,7 +1,13 @@
 package com.example.myapplication
 
 import android.Manifest
+import androidx.appcompat.app.AlertDialog
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.content.Intent
+import android.content.res.ColorStateList
+import android.graphics.Typeface
+import android.view.Gravity
 import android.content.pm.PackageManager
 import android.media.MediaRecorder
 import android.os.Build
@@ -68,6 +74,110 @@ class ConsultationRecordActivity : AppCompatActivity() {
             }
         }
 
+        private fun showRecordingNotice() {
+
+            val navy = Color.parseColor("#3D4B8C")
+
+            // dp 변환
+            fun dp(value: Int): Int =
+                (value * resources.displayMetrics.density).toInt()
+
+            // 커스텀 제목 영역
+            val titleLayout = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(24), dp(24), dp(24), dp(8))
+            }
+
+            // 동그란 안내 아이콘
+            val iconView = TextView(this).apply {
+                text = "i"
+                textSize = 19f
+                setTextColor(navy)
+                gravity = Gravity.CENTER
+                typeface = Typeface.DEFAULT_BOLD
+
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(Color.parseColor("#E9EDFA"))
+                }
+
+                layoutParams = LinearLayout.LayoutParams(
+                    dp(36), dp(36)
+                )
+            }
+
+            // 제목
+            val titleView = TextView(this).apply {
+                text = "녹음 전 안내"
+                textSize = 20f
+                setTextColor(Color.parseColor("#222222"))
+                typeface = Typeface.DEFAULT_BOLD
+
+                layoutParams = LinearLayout.LayoutParams(
+                    0,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    1f
+                ).apply {
+                    marginStart = dp(12)
+                }
+            }
+
+            titleLayout.addView(iconView)
+            titleLayout.addView(titleView)
+
+            val dialog = AlertDialog.Builder(this)
+                .setCustomTitle(titleLayout)
+                .setMessage(
+                    """
+                진료 내용을 정확하게 기억하고 요약하기 위해 진료 중 대화를 녹음합니다.
+    
+                녹음하기 전에 의료진에게 녹음 목적을 설명하고 동의를 구해주세요.
+    
+                의료진이 동의하지 않는 경우 녹음을 진행하지 말아 주세요.
+                """.trimIndent()
+                )
+                .setNegativeButton("취소", null)
+                .setPositiveButton("확인 후 녹음 시작") { _, _ ->
+                    checkMicrophonePermission()
+                }
+                .create()
+
+            dialog.show()
+
+            // 팝업 테두리
+            dialog.window?.setBackgroundDrawable(
+                GradientDrawable().apply {
+                    setColor(Color.WHITE)
+                    cornerRadius = dp(20).toFloat()
+                    setStroke(dp(2), navy)
+                }
+            )
+
+            // 확인 버튼
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).apply {
+                visibility = View.VISIBLE
+                isAllCaps = false
+
+                setTextColor(Color.WHITE)
+
+                // 기존 버튼 배경에 남색 적용
+                backgroundTintList = ColorStateList.valueOf(
+                    Color.parseColor("#3D4B8C")
+                )
+
+                minHeight = dp(44)
+                minWidth = dp(140)
+            }
+
+            // 취소 버튼
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).apply {
+                visibility = View.VISIBLE
+                isAllCaps = false
+                setTextColor(Color.GRAY)
+            }
+        }
+
     // 녹음 시간 표시
     private val timerRunnable = object : Runnable {
         override fun run() {
@@ -119,7 +229,7 @@ class ConsultationRecordActivity : AppCompatActivity() {
             if (isRecording) {
                 showDoneState()
             } else {
-                checkMicrophonePermission()
+                showRecordingNotice()
             }
         }
 
