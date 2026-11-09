@@ -42,6 +42,7 @@ class ScheduleActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_schedule)
+        enableDoubleBackToExit()
 
         try {
             androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(findViewById(android.R.id.content)) { v, insets ->
@@ -77,13 +78,16 @@ class ScheduleActivity : AppCompatActivity() {
 
             findViewById<LinearLayout>(R.id.tabHome).setOnClickListener {
                 startActivity(Intent(this, HomeActivity::class.java))
+                overridePendingTransition(R.anim.tab_enter, R.anim.tab_exit)
                 finish()
             }
             findViewById<LinearLayout>(R.id.tabRecord).setOnClickListener {
                 startActivity(Intent(this, ConsultationRecordActivity::class.java))
+                overridePendingTransition(R.anim.tab_enter, R.anim.tab_exit)
             }
             findViewById<LinearLayout>(R.id.tabMyInfo).setOnClickListener {
                 startActivity(Intent(this, MyInfoActivity::class.java))
+                overridePendingTransition(R.anim.tab_enter, R.anim.tab_exit)
             }
 
             setupWeekdayHeader()

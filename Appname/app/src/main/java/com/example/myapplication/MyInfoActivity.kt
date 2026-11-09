@@ -21,6 +21,7 @@ class MyInfoActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_my_info)
+        enableDoubleBackToExit()
 
         tvMyInfoRate = findViewById(R.id.tvMyInfoRate)
         progressBarMyInfo = findViewById(R.id.progressBarMyInfo)
@@ -38,17 +39,19 @@ class MyInfoActivity : AppCompatActivity() {
         // 하단 '홈' 탭 → 홈 화면으로 돌아가기
         findViewById<LinearLayout>(R.id.tabHome).setOnClickListener {
             startActivity(Intent(this, HomeActivity::class.java))
-            overridePendingTransition(0, 0)
+            overridePendingTransition(R.anim.tab_enter, R.anim.tab_exit)
             finish()
         }
         // 하단 '일정' 탭 → 일정 화면으로 이동
         findViewById<LinearLayout>(R.id.tabSchedule).setOnClickListener {
             startActivity(Intent(this, ScheduleActivity::class.java))
+            overridePendingTransition(R.anim.tab_enter, R.anim.tab_exit)
         }
 
         // 하단 '녹음' 탭 → AI 상담 녹음 화면으로 이동
         findViewById<LinearLayout>(R.id.tabRecord).setOnClickListener {
             startActivity(Intent(this, ConsultationRecordActivity::class.java))
+            overridePendingTransition(R.anim.tab_enter, R.anim.tab_exit)
         }
 
         findViewById<Button>(R.id.btnLogout).setOnClickListener {

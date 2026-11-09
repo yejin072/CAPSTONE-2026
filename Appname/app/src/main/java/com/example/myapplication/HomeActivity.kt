@@ -28,6 +28,7 @@ class HomeActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContentView(R.layout.activity_home)
+        enableDoubleBackToExit()
 
         // 상단 상태바 색상 및 아이콘 테마 설정 (#F5F1E8 배경에 맞춤)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
@@ -40,15 +41,15 @@ class HomeActivity : AppCompatActivity() {
         // 하단 네비게이션 탭 연결
         findViewById<LinearLayout>(R.id.tabMyInfo)?.setOnClickListener {
             startActivity(Intent(this, MyInfoActivity::class.java))
-            overridePendingTransition(0, 0)
+            overridePendingTransition(R.anim.tab_enter, R.anim.tab_exit)
         }
         findViewById<LinearLayout>(R.id.tabSchedule)?.setOnClickListener {
             startActivity(Intent(this, ScheduleActivity::class.java))
-            overridePendingTransition(0, 0)
+            overridePendingTransition(R.anim.tab_enter, R.anim.tab_exit)
         }
         findViewById<LinearLayout>(R.id.tabRecord)?.setOnClickListener {
             startActivity(Intent(this, ConsultationRecordActivity::class.java))
-            overridePendingTransition(0, 0)
+            overridePendingTransition(R.anim.tab_enter, R.anim.tab_exit)
         }
 
         // 오늘 날짜 계산 및 상단 날짜 텍스트뷰 설정
