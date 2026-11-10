@@ -19,9 +19,11 @@
     <!-- 중단: 진료 상담 제목 -->
     <TextView
         android:id="@+id/titleText"
-        android:layout_width="wrap_content"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="6dp"
+        android:maxLines="1"
+        android:ellipsize="end"
         android:text="감기 증상 상담"
         android:textColor="#1A1A1A"
         android:textSize="17sp"
@@ -37,9 +39,12 @@
 
         <TextView
             android:id="@+id/tagText"
-            android:layout_width="wrap_content"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:layout_weight="1"
             android:background="@drawable/tag_badge_bg"
+            android:maxLines="1"
+            android:ellipsize="end"
             android:paddingHorizontal="12dp"
             android:paddingVertical="4dp"
             android:text="7일 뒤 내원 권고"

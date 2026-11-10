@@ -33,6 +33,7 @@ class ConsultationHistoryAdapter(
         holder.dateText.text = item.date
         holder.titleText.text = item.title
         holder.tagText.text = item.tag
+        holder.tagText.visibility = if (item.tag.isBlank()) View.GONE else View.VISIBLE
 
         // 1. 카드 전체 클릭 시 상세 보기 이동
         holder.itemView.setOnClickListener {

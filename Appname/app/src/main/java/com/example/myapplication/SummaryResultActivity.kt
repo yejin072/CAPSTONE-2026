@@ -147,17 +147,20 @@ class SummaryResultActivity : AppCompatActivity() {
             // 기존 화면 구성 유지
             addSection(
                 "주요 증상",
-                analysis.optJSONArray("symptoms")
+                analysis.optJSONArray("symptoms"),
+                listOf("name", "duration", "description")
             )
 
             addSection(
                 "진단",
-                analysis.optJSONArray("diagnosis")
+                analysis.optJSONArray("diagnosis"),
+                listOf("name", "status", "description")
             )
 
             addSection(
                 "처방 약물",
-                analysis.optJSONArray("medications")
+                analysis.optJSONArray("medications"),
+                listOf("name", "dose", "frequency", "timing", "duration")
             )
 
             addSection(
@@ -185,26 +188,21 @@ class SummaryResultActivity : AppCompatActivity() {
     // 진료 항목 하나를 카드 안에 추가
     private fun addSection(
         title: String,
-        items: JSONArray?
+        items: JSONArray?,
+        fields: List<String> = emptyList()
     ) {
 
         if (items == null || items.length() == 0) return
 
         val contents = mutableListOf<String>()
-
-        for (i in 0 until items.length()) {
-
-            val item = items.opt(i)
-
+        for (index in 0 until items.length()) {
+            val item = items.opt(index)
             val content = when (item) {
-                is JSONObject -> formatObject(item)
+                is JSONObject -> formatObject(item, fields)
                 is String -> item.trim()
                 else -> ""
             }
-
-            if (content.isNotBlank()) {
-                contents.add(content)
-            }
+            if (content.isNotBlank()) contents.add(content)
         }
 
         if (contents.isEmpty()) return
@@ -265,18 +263,7 @@ class SummaryResultActivity : AppCompatActivity() {
     }
 
     // JSON 객체를 화면에 표시할 문자열로 변환
-    private fun formatObject(item: JSONObject): String {
-
-        val fields = listOf(
-            "name",
-            "duration",
-            "description",
-            "status",
-            "dose",
-            "frequency",
-            "timing"
-        )
-
+    private fun formatObject(item: JSONObject, fields: List<String>): String {
         val values = mutableListOf<String>()
 
         for (field in fields) {
