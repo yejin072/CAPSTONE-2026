@@ -769,6 +769,11 @@ class HomeActivity : AppCompatActivity() {
 
             val tab = findViewById<LinearLayout>(tabId)
                 ?: return@forEach
+            val tabColor = if (tabId == R.id.tabHome) {
+                Color.parseColor("#2B4C9B")
+            } else {
+                Color.BLACK
+            }
 
             // 탭 배경을 투명하게 고정
             tab.background = ColorDrawable(Color.TRANSPARENT)
@@ -788,13 +793,13 @@ class HomeActivity : AppCompatActivity() {
 
                     is ImageView -> {
                         child.imageTintList =
-                            ColorStateList.valueOf(Color.BLACK)
+                            ColorStateList.valueOf(tabColor)
 
                         child.isDuplicateParentStateEnabled = false
                     }
 
                     is TextView -> {
-                        child.setTextColor(Color.BLACK)
+                        child.setTextColor(tabColor)
 
                         child.isDuplicateParentStateEnabled = false
                     }

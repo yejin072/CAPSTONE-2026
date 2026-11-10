@@ -5,16 +5,15 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:background="#FFFFFF">
+    android:background="#F3F1EA">
 
-    <!-- 전체 화면 콘텐츠 -->
+    <!-- 전체 화면 컨테이너 (스크롤 및 공간 균등 배분) -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
         android:orientation="vertical"
-        android:padding="24dp"
-        android:background="#FFFFFF">
+        android:padding="24dp">
 
         <!-- 인사말 -->
         <TextView
@@ -23,8 +22,8 @@
             android:layout_height="wrap_content"
             android:text="안녕하세요"
             android:textStyle="bold"
-            android:textSize="30sp"
-            android:textColor="#172B4D" />
+            android:textSize="38sp"
+            android:textColor="#000000" />
 
         <TextView
             android:id="@+id/nameText"
@@ -32,10 +31,10 @@
             android:layout_height="wrap_content"
             android:text="김건강님"
             android:textStyle="bold"
-            android:textSize="38sp"
-            android:textColor="#172B4D" />
+            android:textSize="44sp"
+            android:textColor="#000000" />
 
-        <!-- 오늘 일정 카드 -->
+        <!-- 오늘 일정 CardView (상단 파란 카드) -->
         <com.google.android.material.card.MaterialCardView
             android:id="@+id/cardTodaySchedule"
             android:layout_width="match_parent"
@@ -43,7 +42,7 @@
             android:layout_marginTop="16dp"
             app:cardBackgroundColor="#3B59BA"
             app:cardCornerRadius="20dp"
-            app:cardElevation="2dp"
+            app:cardElevation="0dp"
             app:strokeWidth="0dp">
 
             <LinearLayout
@@ -52,14 +51,23 @@
                 android:orientation="vertical"
                 android:padding="20dp">
 
-                <TextView
+                <!-- 오늘 일정 제목 -->
+                <LinearLayout
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="오늘 일정"
-                    android:textColor="#FFFFFF"
-                    android:textSize="18sp"
-                    android:textStyle="bold" />
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
 
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="오늘 일정"
+                        android:textColor="#FFFFFF"
+                        android:textSize="18sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <!-- 날짜 표시 -->
                 <TextView
                     android:id="@+id/tvTodayDate"
                     android:layout_width="wrap_content"
@@ -70,13 +78,14 @@
                     android:textSize="22sp"
                     android:textStyle="bold" />
 
-                <!-- 일정 태그 -->
+                <!-- 하단 태그 버튼 영역 -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="16dp"
                     android:orientation="horizontal">
 
+                    <!-- 병원 내원 태그 -->
                     <LinearLayout
                         android:id="@+id/tvHospitalTag"
                         android:layout_width="wrap_content"
@@ -98,11 +107,12 @@
                             android:layout_height="wrap_content"
                             android:layout_marginStart="6dp"
                             android:text="병원 내원"
-                            android:textColor="#172B4D"
+                            android:textColor="#000000"
                             android:textSize="14sp"
                             android:textStyle="bold" />
                     </LinearLayout>
 
+                    <!-- 복약 N회 태그 (동적 연동) -->
                     <LinearLayout
                         android:id="@+id/tvMedicineTag"
                         android:layout_width="wrap_content"
@@ -125,7 +135,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginStart="6dp"
                             android:text="복약 0회"
-                            android:textColor="#172B4D"
+                            android:textColor="#000000"
                             android:textSize="14sp"
                             android:textStyle="bold" />
                     </LinearLayout>
@@ -134,116 +144,98 @@
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
-        <!-- 약 봉투 촬영 / 상담 녹음 -->
+        <!-- 기능 카드 -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="horizontal"
             android:layout_marginTop="16dp">
 
-            <!-- 약 봉투 촬영 -->
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/cardMedicineCapture"
                 android:layout_width="0dp"
                 android:layout_height="120dp"
                 android:layout_weight="1"
-                app:cardBackgroundColor="#FFFFFF"
-                app:cardCornerRadius="18dp"
-                app:cardElevation="2dp"
-                app:strokeColor="#DCE3F2"
-                app:strokeWidth="1dp">
+                app:cardCornerRadius="18dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
                     android:gravity="center"
-                    android:orientation="vertical"
-                    android:background="#FFFFFF">
+                    android:orientation="vertical">
 
                     <ImageView
                         android:layout_width="32dp"
                         android:layout_height="32dp"
                         android:src="@drawable/ic_camera_caption"
-                        app:tint="#263B63"
                         android:contentDescription="카메라" />
 
                     <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
                         android:text="약 봉투 촬영"
-                        android:textColor="#172B4D"
                         android:textStyle="bold"
-                        android:textSize="16sp" />
+                        android:textSize="16sp"
+                        android:layout_marginTop="8dp"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"/>
 
                 </LinearLayout>
+
             </com.google.android.material.card.MaterialCardView>
 
             <Space
                 android:layout_width="16dp"
-                android:layout_height="1dp" />
+                android:layout_height="1dp"/>
 
-            <!-- 상담 녹음 -->
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/cardConsultationRecord"
                 android:layout_width="0dp"
                 android:layout_height="120dp"
                 android:layout_weight="1"
-                app:cardBackgroundColor="#FFFFFF"
-                app:cardCornerRadius="18dp"
-                app:cardElevation="2dp"
-                app:strokeColor="#DCE3F2"
-                app:strokeWidth="1dp">
+                app:cardCornerRadius="18dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
                     android:gravity="center"
-                    android:orientation="vertical"
-                    android:background="#FFFFFF">
+                    android:orientation="vertical">
 
                     <ImageView
                         android:layout_width="32dp"
                         android:layout_height="32dp"
                         android:src="@drawable/ic_mic_caption"
-                        app:tint="#263B63"
                         android:contentDescription="마이크" />
 
                     <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
                         android:text="상담 녹음"
-                        android:textColor="#172B4D"
                         android:textStyle="bold"
-                        android:textSize="16sp" />
+                        android:textSize="16sp"
+                        android:layout_marginTop="8dp"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"/>
 
                 </LinearLayout>
+
             </com.google.android.material.card.MaterialCardView>
 
         </LinearLayout>
 
-        <!-- 오늘 복약 카드 -->
+        <!-- 오늘 복약 영역 (남은 공간을 유연하게 차지하도록 수정) -->
         <com.google.android.material.card.MaterialCardView
             android:id="@+id/cardTodayMedicationContainer"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1"
-            android:layout_marginTop="12dp"
-            android:layout_marginBottom="4dp"
-            app:cardBackgroundColor="#FFFFFF"
-            app:cardCornerRadius="20dp"
-            app:cardElevation="2dp"
-            app:strokeColor="#DCE3F2"
-            app:strokeWidth="1dp">
+            android:layout_marginTop="16dp"
+            android:layout_marginBottom="8dp"
+            app:cardCornerRadius="20dp">
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:orientation="vertical"
-                android:padding="16dp"
-                android:background="#FFFFFF">
+                android:padding="16dp">
 
+                <!-- 오늘 복약 제목 -->
                 <LinearLayout
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
@@ -254,7 +246,6 @@
                         android:layout_width="24dp"
                         android:layout_height="24dp"
                         android:src="@drawable/ic_pill"
-                        app:tint="#263B63"
                         android:contentDescription="알약 아이콘" />
 
                     <TextView
@@ -262,12 +253,12 @@
                         android:layout_height="wrap_content"
                         android:layout_marginStart="8dp"
                         android:text="오늘 복약"
-                        android:textColor="#172B4D"
+                        android:textColor="#000000"
                         android:textSize="22sp"
                         android:textStyle="bold" />
                 </LinearLayout>
 
-                <!-- 약 목록 -->
+                <!-- 약 목록 영역 ScrollView (남은 영역 채우기) -->
                 <ScrollView
                     android:layout_width="match_parent"
                     android:layout_height="0dp"
@@ -275,23 +266,24 @@
                     android:layout_marginTop="12dp"
                     android:scrollbars="none">
 
+                    <!-- 동적으로 생성된 아이템들이 추가될 컨테이너 -->
                     <LinearLayout
                         android:id="@+id/todayMedicationContainer"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:background="#FFFFFF" />
+                        android:orientation="vertical">
 
+                    </LinearLayout>
                 </ScrollView>
 
             </LinearLayout>
+
         </com.google.android.material.card.MaterialCardView>
 
     </LinearLayout>
 
-    <!-- 하단 네비게이션 -->
+    <!-- 하단 네비게이션 (고정) -->
     <LinearLayout
-        android:id="@+id/bottomNavigation"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="#FFFFFF"
@@ -300,19 +292,13 @@
         android:paddingTop="12dp"
         android:paddingBottom="15dp">
 
-        <!-- 홈 -->
         <LinearLayout
             android:id="@+id/tabHome"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:orientation="vertical"
-            android:gravity="center"
-            android:background="@null"
-            android:foreground="@null"
-            android:stateListAnimator="@null"
-            android:clickable="true"
-            android:focusable="false">
+            android:gravity="center">
 
             <ImageView
                 android:layout_width="24dp"
@@ -330,100 +316,70 @@
                 android:textColor="#2B4C9B" />
         </LinearLayout>
 
-        <!-- 일정 -->
         <LinearLayout
             android:id="@+id/tabSchedule"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:orientation="vertical"
-            android:gravity="center"
-            android:background="@android:color/transparent"
-            android:foreground="@null"
-            android:stateListAnimator="@null"
-            android:clickable="true"
-            android:focusable="false">
+            android:gravity="center">
 
             <ImageView
                 android:layout_width="24dp"
                 android:layout_height="24dp"
                 android:src="@drawable/ic_calendar"
-                app:tint="#000000"
-                android:contentDescription="일정"
-                android:duplicateParentState="false" />
+                android:contentDescription="일정" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
                 android:text="일정"
-                android:textSize="12sp"
-                android:textColor="#000000"
-                android:duplicateParentState="false" />
+                android:textSize="12sp" />
         </LinearLayout>
 
-        <!-- 녹음 -->
         <LinearLayout
             android:id="@+id/tabRecord"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:orientation="vertical"
-            android:gravity="center"
-            android:background="@null"
-            android:foreground="@null"
-            android:stateListAnimator="@null"
-            android:clickable="true"
-            android:focusable="false">
+            android:gravity="center">
 
             <ImageView
                 android:layout_width="24dp"
                 android:layout_height="24dp"
                 android:src="@drawable/ic_mic"
-                app:tint="#000000"
-                android:contentDescription="녹음"
-                android:duplicateParentState="false" />
+                android:contentDescription="녹음" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
                 android:text="녹음"
-                android:textSize="12sp"
-                android:textColor="#000000"
-                android:duplicateParentState="false" />
+                android:textSize="12sp" />
         </LinearLayout>
 
-        <!-- 내정보 -->
         <LinearLayout
             android:id="@+id/tabMyInfo"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:orientation="vertical"
-            android:gravity="center"
-            android:background="@android:color/transparent"
-            android:foreground="@null"
-            android:stateListAnimator="@null"
-            android:clickable="true"
-            android:focusable="false">
+            android:gravity="center">
 
             <ImageView
                 android:layout_width="24dp"
                 android:layout_height="24dp"
                 android:src="@drawable/ic_person"
-                app:tint="#000000"
-                android:contentDescription="내정보"
-                android:duplicateParentState="false" />
+                android:contentDescription="내정보" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
                 android:text="내정보"
-                android:textSize="12sp"
-                android:textColor="#000000"
-                android:duplicateParentState="false" />
+                android:textSize="12sp" />
         </LinearLayout>
 
     </LinearLayout>
