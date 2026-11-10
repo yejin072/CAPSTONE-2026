@@ -1556,36 +1556,6 @@ class ScheduleAddActivity : AppCompatActivity() {
             contentDescription = "알람 활성화"
         }
 
-        // 위로 이동
-        val btnUp = createAlarmControlButton(
-            "▲",
-            "위로 이동",
-            "move"
-        )
-
-        btnUp.setOnClickListener {
-            moveAlarmRow(
-                alarmRow,
-                container,
-                -1
-            )
-        }
-
-        // 아래로 이동
-        val btnDown = createAlarmControlButton(
-            "▼",
-            "아래로 이동",
-            "move"
-        )
-
-        btnDown.setOnClickListener {
-            moveAlarmRow(
-                alarmRow,
-                container,
-                1
-            )
-        }
-
         // 삭제
         val btnDelete = createAlarmControlButton(
             "×",
@@ -1599,16 +1569,6 @@ class ScheduleAddActivity : AppCompatActivity() {
 
         alarmRow.addView(timeText)
         alarmRow.addView(alarmSwitch)
-
-        addControlWithMargin(
-            alarmRow,
-            btnUp
-        )
-
-        addControlWithMargin(
-            alarmRow,
-            btnDown
-        )
 
         addControlWithMargin(
             alarmRow,

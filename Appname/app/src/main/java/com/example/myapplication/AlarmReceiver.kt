@@ -1,4 +1,3 @@
-
 package com.example.myapplication
 
 import android.Manifest
@@ -27,9 +26,7 @@ import java.util.Locale
 class AlarmReceiver : BroadcastReceiver() {
 
     companion object {
-
-        const val ACTION_ALARM =
-            "com.example.myapplication.ACTION_ALARM"
+        const val ACTION_ALARM = "com.example.myapplication.ACTION_ALARM"
 
         private const val ACTION_AUTO_DISMISS = "ACTION_AUTO_DISMISS"
         private const val ACTION_COMPLETE = "ACTION_COMPLETE"
@@ -43,6 +40,10 @@ class AlarmReceiver : BroadcastReceiver() {
         private const val KEY_AUTO_DISMISS_START = "auto_dismiss_start_"
 
         private const val CHANNEL_ID = "MEDICINE_CHANNEL_ID"
+
+        private const val TAG_SNOOZE = "SNOOZE_DEBUG"
+        private const val TAG_ALARM = "MEDICINE_ALARM"
+        private const val TAG_NOTIFICATION = "MEDICINE_NOTIFICATION"
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -55,7 +56,6 @@ class AlarmReceiver : BroadcastReceiver() {
         val timeStr =
             intent.getStringExtra("medicine_time") ?: ""
 
-        // 최초 복약 예정 시간 유지
         val originalTimeStr =
             intent.getStringExtra("original_medicine_time") ?: timeStr
 
@@ -88,6 +88,13 @@ class AlarmReceiver : BroadcastReceiver() {
 
         val baseId =
             if (notificationId != 0) notificationId * 100 else 1000
+
+        Log.d(
+            TAG_ALARM,
+            "AlarmReceiver 수신: action=$action, " +
+                    "time=$timeStr, notificationId=$notificationId, " +
+                    "documentId=$documentId"
+        )
 
         // 자동 종료
         if (action == ACTION_AUTO_DISMISS) {
@@ -122,7 +129,6 @@ class AlarmReceiver : BroadcastReceiver() {
             cancelAutoDismiss(context, notificationId)
 
             if (docRef != null && timeStr.isNotBlank()) {
-
                 saveTimeStatus(
                     docRef,
                     scheduleDate,
@@ -133,6 +139,8 @@ class AlarmReceiver : BroadcastReceiver() {
 
             NotificationManagerCompat.from(context)
                 .cancel(notificationId)
+
+            Log.d(TAG_ALARM, "복용 완료: $timeStr")
 
             return
         }
@@ -146,7 +154,6 @@ class AlarmReceiver : BroadcastReceiver() {
             cancelAutoDismiss(context, notificationId)
 
             if (docRef != null && timeStr.isNotBlank()) {
-
                 saveTimeStatus(
                     docRef,
                     scheduleDate,
@@ -157,6 +164,8 @@ class AlarmReceiver : BroadcastReceiver() {
 
             NotificationManagerCompat.from(context)
                 .cancel(notificationId)
+
+            Log.d(TAG_ALARM, "복용 건너뛰기: $timeStr")
 
             return
         }
@@ -170,16 +179,15 @@ class AlarmReceiver : BroadcastReceiver() {
             action == ACTION_SNOOZE_30
         ) {
 
+            // 기존 알림의 자동 종료 예약 취소
             cancelAutoDismiss(context, notificationId)
 
             val delayMinutes =
                 if (action == ACTION_SNOOZE_10) 10 else 30
 
-            // 실제 현재 시각에서 새 알람 시간 계산
+            // 현재 시각 기준으로 스누즈 시간 계산
             val delayedCal = Calendar.getInstance().apply {
-
                 add(Calendar.MINUTE, delayMinutes)
-
                 set(Calendar.SECOND, 0)
                 set(Calendar.MILLISECOND, 0)
             }
@@ -192,22 +200,29 @@ class AlarmReceiver : BroadcastReceiver() {
                 Locale.KOREA
             ).format(delayedCal.time)
 
-            // 기존 / 변경된 상태 필드
             val oldStatusKey = makeStatusKey(timeStr)
             val newStatusKey = makeStatusKey(delayedTimeStr)
 
-            /*
-             * 중요:
-             * 최초 알람의 notificationId를 그대로 사용한다.
-             *
-             * 그래야 ScheduleAddActivity의
-             * cancelMedicationAlarms()가
-             * 스누즈 알람도 취소할 수 있다.
-             */
+            // 최초 알람 ID를 유지
             val snoozeNotificationId =
                 if (notificationId != 0) notificationId else 1
 
+            Log.d(
+                TAG_SNOOZE,
+                "스누즈 버튼 클릭: 기존=$timeStr, " +
+                        "변경=$delayedTimeStr, " +
+                        "ID=$snoozeNotificationId"
+            )
+
             if (docRef != null) {
+
+                /*
+                 * 중요:
+                 * Firestore 트랜잭션은 비동기 작업이다.
+                 * goAsync()로 BroadcastReceiver의 작업이
+                 * 끝나기 전에 프로세스가 정리되는 것을 방지한다.
+                 */
+                val pendingResult = goAsync()
 
                 db.runTransaction { transaction ->
 
@@ -219,17 +234,6 @@ class AlarmReceiver : BroadcastReceiver() {
                         )
                     }
 
-                    // =====================================
-                    // 기존 복약 일정은 변경하지 않음
-                    // =====================================
-
-                    // alarms와 scheduleTime은 그대로 유지한다.
-                    // 해당 날짜에만 dailyAlarmOverrides 적용.
-
-                    // =====================================
-                    // 날짜별 변경 알람 저장
-                    // =====================================
-
                     val dailyOverrides =
                         getUpdatedDailyAlarmOverrides(
                             existingData = snapshot.get(
@@ -239,10 +243,6 @@ class AlarmReceiver : BroadcastReceiver() {
                             originalTime = originalTimeStr,
                             delayedTime = delayedTimeStr
                         )
-
-                    // =====================================
-                    // 날짜별 복용 상태 저장
-                    // =====================================
 
                     val dailyStatus =
                         getUpdatedDailyStatus(
@@ -257,15 +257,12 @@ class AlarmReceiver : BroadcastReceiver() {
 
                     val updates = hashMapOf<String, Any>(
                         "dailyAlarmOverrides" to dailyOverrides,
-
                         "dailyStatus" to dailyStatus,
-
-                        // 기존 통계 코드 호환
                         oldStatusKey to "DELAYED",
                         newStatusKey to "EXPECTED"
                     )
 
-                    // scheduleTime / alarms는 수정하지 않는다.
+                    // 기존 alarms / scheduleTime은 변경하지 않음
                     transaction.update(docRef, updates)
 
                     null
@@ -273,43 +270,74 @@ class AlarmReceiver : BroadcastReceiver() {
                 }.addOnSuccessListener {
 
                     Log.d(
-                        "SNOOZE",
-                        "날짜별 알람 변경 성공: " +
+                        TAG_SNOOZE,
+                        "Firestore 스누즈 저장 성공: " +
                                 "$newScheduleDate / " +
                                 "$originalTimeStr → $delayedTimeStr"
                     )
 
-                    // Firestore 저장 성공 후 새 알람 예약
-                    scheduleSnoozeAlarm(
-                        context = context,
-                        medicineName = medicineName,
-                        delayedTimeStr = delayedTimeStr,
-                        medicineType = medicineType,
-                        groupId = groupId,
-                        documentId = documentId,
-                        delayedCal = delayedCal,
-                        originalTimeStr = originalTimeStr,
-                        notificationId = snoozeNotificationId
-                    )
+                    try {
 
-                    NotificationManagerCompat.from(context)
-                        .cancel(notificationId)
+                        val scheduled = scheduleSnoozeAlarm(
+                            context = context,
+                            medicineName = medicineName,
+                            delayedTimeStr = delayedTimeStr,
+                            medicineType = medicineType,
+                            groupId = groupId,
+                            documentId = documentId,
+                            delayedCal = delayedCal,
+                            originalTimeStr = originalTimeStr,
+                            notificationId = snoozeNotificationId
+                        )
+
+                        if (scheduled) {
+                            Log.d(
+                                TAG_SNOOZE,
+                                "스누즈 알람 예약 완료: $delayedTimeStr"
+                            )
+                        } else {
+                            Log.e(
+                                TAG_SNOOZE,
+                                "스누즈 알람 예약 실패: $delayedTimeStr"
+                            )
+                        }
+
+                        NotificationManagerCompat.from(context)
+                            .cancel(notificationId)
+
+                    } catch (e: Exception) {
+
+                        Log.e(
+                            TAG_SNOOZE,
+                            "스누즈 알람 예약 중 예외 발생",
+                            e
+                        )
+
+                    } finally {
+                        pendingResult.finish()
+                    }
 
                 }.addOnFailureListener { e ->
 
                     Log.e(
-                        "SNOOZE",
-                        "날짜별 알람 변경 실패",
+                        TAG_SNOOZE,
+                        "Firestore 스누즈 저장 실패",
                         e
                     )
 
                     NotificationManagerCompat.from(context)
                         .cancel(notificationId)
+
+                    pendingResult.finish()
                 }
 
             } else {
 
-                // 문서 ID가 없는 예외적인 경우
+                Log.w(
+                    TAG_SNOOZE,
+                    "documentId가 없어 Firestore 저장 없이 알람 예약"
+                )
+
                 scheduleSnoozeAlarm(
                     context = context,
                     medicineName = medicineName,
@@ -334,6 +362,11 @@ class AlarmReceiver : BroadcastReceiver() {
         // =====================================
 
         if (action == ACTION_ALARM) {
+
+            Log.d(
+                TAG_ALARM,
+                "복약 알람 실행: $medicineName / $timeStr / ID=$notificationId"
+            )
 
             showMedicineNotification(
                 context = context,
@@ -360,9 +393,7 @@ class AlarmReceiver : BroadcastReceiver() {
     // 시간 포맷
     // =====================================
 
-    private fun formatCalendarTime(
-        calendar: Calendar
-    ): String {
+    private fun formatCalendarTime(calendar: Calendar): String {
 
         val hour = calendar.get(Calendar.HOUR_OF_DAY)
         val minute = calendar.get(Calendar.MINUTE)
@@ -416,7 +447,7 @@ class AlarmReceiver : BroadcastReceiver() {
         delayedCal: Calendar,
         originalTimeStr: String,
         notificationId: Int
-    ) {
+    ): Boolean {
 
         val snoozeIntent = Intent(
             context,
@@ -427,12 +458,7 @@ class AlarmReceiver : BroadcastReceiver() {
 
             putExtra("medicine_name", medicineName)
             putExtra("medicine_time", delayedTimeStr)
-
-            putExtra(
-                "original_medicine_time",
-                originalTimeStr
-            )
-
+            putExtra("original_medicine_time", originalTimeStr)
             putExtra("medicine_type", medicineType)
             putExtra("group_id", groupId)
             putExtra("document_id", documentId)
@@ -457,7 +483,7 @@ class AlarmReceiver : BroadcastReceiver() {
 
         /*
          * 최초 알람과 동일한 requestCode 사용.
-         * 일정 수정 / 삭제 시 기존 취소 함수로 취소 가능.
+         * 일정 수정 / 삭제 시 기존 취소 함수와 연결하기 위함.
          */
         val snoozePendingIntent = PendingIntent.getBroadcast(
             context,
@@ -467,16 +493,32 @@ class AlarmReceiver : BroadcastReceiver() {
                     PendingIntent.FLAG_IMMUTABLE
         )
 
-        scheduleAlarm(
+        Log.d(
+            TAG_SNOOZE,
+            """
+            스누즈 예약 시도
+            약 이름: $medicineName
+            기존 시간: $originalTimeStr
+            변경 시간: $delayedTimeStr
+            notificationId: $notificationId
+            예약 시각: ${delayedCal.time}
+            현재 시각: ${Calendar.getInstance().time}
+            """.trimIndent()
+        )
+
+        val success = scheduleAlarm(
             context,
             delayedCal.timeInMillis,
             snoozePendingIntent
         )
 
         Log.d(
-            "SNOOZE",
-            "스누즈 알람 예약: $delayedTimeStr / ID=$notificationId"
+            TAG_SNOOZE,
+            "스누즈 예약 결과: success=$success, " +
+                    "time=$delayedTimeStr, ID=$notificationId"
         )
+
+        return success
     }
 
     // =====================================
@@ -532,7 +574,6 @@ class AlarmReceiver : BroadcastReceiver() {
             (result[date] as? MutableMap<String, Any>)
                 ?: mutableMapOf()
 
-        // 최초 복약 시간을 기준으로 변경 시간 기록
         dateMap[originalTime] = delayedTime
 
         result[date] = dateMap
@@ -579,7 +620,6 @@ class AlarmReceiver : BroadcastReceiver() {
             result[date] = copiedMap
         }
 
-        // 기존 날짜 상태
         val oldDateMap =
             (result[oldDate] as? MutableMap<String, Any>)
                 ?: mutableMapOf()
@@ -587,7 +627,6 @@ class AlarmReceiver : BroadcastReceiver() {
         oldDateMap[oldTime] = oldStatus
         result[oldDate] = oldDateMap
 
-        // 변경된 날짜 상태
         val newDateMap =
             (result[newDate] as? MutableMap<String, Any>)
                 ?: mutableMapOf()
@@ -718,7 +757,6 @@ class AlarmReceiver : BroadcastReceiver() {
                     PendingIntent.FLAG_IMMUTABLE
         )
 
-        // 복용 완료
         val completePI = createActionPendingIntent(
             context, ACTION_COMPLETE, baseId + 1,
             medicineName, timeStr, medicineType,
@@ -726,7 +764,6 @@ class AlarmReceiver : BroadcastReceiver() {
             originalTimeStr, notificationId
         )
 
-        // 10분 뒤
         val snooze10PI = createActionPendingIntent(
             context, ACTION_SNOOZE_10, baseId + 2,
             medicineName, timeStr, medicineType,
@@ -734,7 +771,6 @@ class AlarmReceiver : BroadcastReceiver() {
             originalTimeStr, notificationId
         )
 
-        // 30분 뒤
         val snooze30PI = createActionPendingIntent(
             context, ACTION_SNOOZE_30, baseId + 3,
             medicineName, timeStr, medicineType,
@@ -742,7 +778,6 @@ class AlarmReceiver : BroadcastReceiver() {
             originalTimeStr, notificationId
         )
 
-        // 건너뛰기
         val skipPI = createActionPendingIntent(
             context, ACTION_SKIP, baseId + 4,
             medicineName, timeStr, medicineType,
@@ -807,6 +842,12 @@ class AlarmReceiver : BroadcastReceiver() {
                 Manifest.permission.POST_NOTIFICATIONS
             ) != PackageManager.PERMISSION_GRANTED
         ) {
+
+            Log.e(
+                TAG_NOTIFICATION,
+                "알림 표시 실패: POST_NOTIFICATIONS 권한 없음"
+            )
+
             return
         }
 
@@ -815,12 +856,17 @@ class AlarmReceiver : BroadcastReceiver() {
             NotificationManagerCompat.from(context)
                 .notify(notificationId, notification)
 
+            Log.d(
+                TAG_NOTIFICATION,
+                "복약 알림 표시 성공: $timeStr / ID=$notificationId"
+            )
+
             scheduleAutoDismiss(context, notificationId)
 
         } catch (e: SecurityException) {
 
             Log.e(
-                "MEDICINE_NOTIFICATION",
+                TAG_NOTIFICATION,
                 "알림 표시 권한 오류",
                 e
             )
@@ -856,12 +902,7 @@ class AlarmReceiver : BroadcastReceiver() {
 
             putExtra("medicine_name", medicineName)
             putExtra("medicine_time", timeStr)
-
-            putExtra(
-                "original_medicine_time",
-                originalTimeStr
-            )
-
+            putExtra("original_medicine_time", originalTimeStr)
             putExtra("medicine_type", medicineType)
             putExtra("group_id", groupId)
             putExtra("document_id", documentId)
@@ -1000,6 +1041,11 @@ class AlarmReceiver : BroadcastReceiver() {
                 .remove(startKey)
                 .apply()
 
+            Log.d(
+                TAG_NOTIFICATION,
+                "자동 종료 실행: ID=$notificationId"
+            )
+
         } else {
 
             scheduleAutoDismiss(
@@ -1059,23 +1105,56 @@ class AlarmReceiver : BroadcastReceiver() {
         context: Context,
         triggerTime: Long,
         pendingIntent: PendingIntent
-    ) {
+    ): Boolean {
 
         val alarmManager =
             context.getSystemService(
                 Context.ALARM_SERVICE
             ) as AlarmManager
 
-        try {
+        val now = System.currentTimeMillis()
+
+        Log.d(
+            TAG_ALARM,
+            "알람 예약 요청: 현재=${Calendar.getInstance().time}, " +
+                    "예약=${Calendar.getInstance().apply {
+                        timeInMillis = triggerTime
+                    }.time}, 남은 시간=${triggerTime - now}ms"
+        )
+
+        if (triggerTime <= now) {
+
+            Log.e(
+                TAG_ALARM,
+                "알람 예약 실패: 예약 시간이 이미 지났습니다."
+            )
+
+            return false
+        }
+
+        return try {
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
 
-                if (alarmManager.canScheduleExactAlarms()) {
+                val exactAllowed =
+                    alarmManager.canScheduleExactAlarms()
+
+                Log.d(
+                    TAG_ALARM,
+                    "정확한 알람 권한: $exactAllowed"
+                )
+
+                if (exactAllowed) {
 
                     alarmManager.setExactAndAllowWhileIdle(
                         AlarmManager.RTC_WAKEUP,
                         triggerTime,
                         pendingIntent
+                    )
+
+                    Log.d(
+                        TAG_ALARM,
+                        "정확한 알람 예약 성공"
                     )
 
                 } else {
@@ -1084,6 +1163,11 @@ class AlarmReceiver : BroadcastReceiver() {
                         AlarmManager.RTC_WAKEUP,
                         triggerTime,
                         pendingIntent
+                    )
+
+                    Log.w(
+                        TAG_ALARM,
+                        "정확한 알람 권한 없음: 일반 알람으로 예약"
                     )
                 }
 
@@ -1094,13 +1178,20 @@ class AlarmReceiver : BroadcastReceiver() {
                     triggerTime,
                     pendingIntent
                 )
+
+                Log.d(
+                    TAG_ALARM,
+                    "정확한 알람 예약 성공 (Android S 미만)"
+                )
             }
+
+            true
 
         } catch (e: SecurityException) {
 
             Log.e(
-                "MEDICINE_ALARM",
-                "정확한 알람 권한 오류",
+                TAG_ALARM,
+                "정확한 알람 예약 권한 오류",
                 e
             )
 
@@ -1112,14 +1203,33 @@ class AlarmReceiver : BroadcastReceiver() {
                     pendingIntent
                 )
 
+                Log.w(
+                    TAG_ALARM,
+                    "일반 알람으로 대체 예약 성공"
+                )
+
+                true
+
             } catch (fallbackError: Exception) {
 
                 Log.e(
-                    "MEDICINE_ALARM",
-                    "알람 예약 실패",
+                    TAG_ALARM,
+                    "대체 알람 예약도 실패",
                     fallbackError
                 )
+
+                false
             }
+
+        } catch (e: Exception) {
+
+            Log.e(
+                TAG_ALARM,
+                "알람 예약 중 예외 발생",
+                e
+            )
+
+            false
         }
     }
 }

@@ -82,6 +82,7 @@
         <!-- 🎯 알람 수신을 위한 AlarmReceiver 등록 -->
         <receiver
             android:name=".AlarmReceiver"
+            android:enabled="true"
             android:exported="false" />
 
     </application>

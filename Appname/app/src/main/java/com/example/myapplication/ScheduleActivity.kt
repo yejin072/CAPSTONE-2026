@@ -20,8 +20,8 @@ import androidx.core.view.WindowInsetsCompat
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import java.util.Calendar
+import java.util.Locale
 
-// 문서 ID를 함께 보관하는 데이터 클래스
 data class ScheduleItemWithId(
     val documentId: String,
     val year: Int,
@@ -29,7 +29,10 @@ data class ScheduleItemWithId(
     val day: Int,
     val title: String,
     val time: String,
-    val type: String
+    val type: String,
+    val dateString: String,
+    val dailyStatuses: Map<String, String> = emptyMap(),
+    val legacyStatuses: Map<String, String> = emptyMap()
 )
 
 class ScheduleActivity : AppCompatActivity() {
@@ -53,11 +56,11 @@ class ScheduleActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_schedule)
+
         enableDoubleBackToExit()
 
         auth = FirebaseAuth.getInstance()
 
-        // 로그인 여부 확인
         if (auth.currentUser == null) {
             moveToLogin()
             return
@@ -81,7 +84,8 @@ class ScheduleActivity : AppCompatActivity() {
             monthYearText = findViewById(R.id.monthYearText)
             calendarGrid = findViewById(R.id.calendarGrid)
             weekdayHeader = findViewById(R.id.weekdayHeader)
-            scheduleListContainer = findViewById(R.id.scheduleListContainer)
+            scheduleListContainer =
+                findViewById(R.id.scheduleListContainer)
 
             val today = Calendar.getInstance()
 
@@ -92,48 +96,44 @@ class ScheduleActivity : AppCompatActivity() {
             selectedMonth = currentMonth
             selectedDay = today.get(Calendar.DAY_OF_MONTH)
 
-            // 뒤로 가기
             findViewById<ImageButton>(R.id.btnBack).setOnClickListener {
                 finish()
             }
 
-            // 이전 달
             findViewById<TextView>(R.id.btnPrevMonth).setOnClickListener {
                 moveMonth(-1)
             }
 
-            // 다음 달
             findViewById<TextView>(R.id.btnNextMonth).setOnClickListener {
                 moveMonth(1)
             }
 
-            // 일정 추가
-            findViewById<TextView>(R.id.btnAddSchedule).setOnClickListener {
+            findViewById<TextView>(R.id.btnAddSchedule)
+                .setOnClickListener {
 
-                if (auth.currentUser == null) {
-                    moveToLogin()
-                    return@setOnClickListener
+                    if (auth.currentUser == null) {
+                        moveToLogin()
+                        return@setOnClickListener
+                    }
+
+                    startActivity(
+                        Intent(this, ScheduleAddActivity::class.java)
+                    )
                 }
 
-                startActivity(
-                    Intent(this, ScheduleAddActivity::class.java)
-                )
-            }
-
-            // 홈 탭
             findViewById<LinearLayout>(R.id.tabHome).setOnClickListener {
                 startActivity(Intent(this, HomeActivity::class.java))
                 overridePendingTransition(0, 0)
                 finish()
             }
 
-            // 녹음 탭
             findViewById<LinearLayout>(R.id.tabRecord).setOnClickListener {
-                startActivity(Intent(this, ConsultationRecordActivity::class.java))
+                startActivity(
+                    Intent(this, ConsultationRecordActivity::class.java)
+                )
                 overridePendingTransition(0, 0)
             }
 
-            // 내 정보 탭
             findViewById<LinearLayout>(R.id.tabMyInfo).setOnClickListener {
                 startActivity(Intent(this, MyInfoActivity::class.java))
                 overridePendingTransition(0, 0)
@@ -157,14 +157,11 @@ class ScheduleActivity : AppCompatActivity() {
         loadSchedulesFromFirestore()
     }
 
-    // 현재 로그인한 계정과 작업 시작 당시 계정이 같은지 확인
     private fun isSameUser(userId: String): Boolean {
         return auth.currentUser?.uid == userId
     }
 
-    // 로그인 화면으로 이동
     private fun moveToLogin() {
-
         val intent = Intent(this, LoginActivity::class.java).apply {
             flags =
                 Intent.FLAG_ACTIVITY_NEW_TASK or
@@ -175,9 +172,7 @@ class ScheduleActivity : AppCompatActivity() {
         finish()
     }
 
-    // 로그인 계정이 변경되었을 때 처리
     private fun handleAccountChanged() {
-
         Toast.makeText(
             this,
             "로그인 계정이 변경되었습니다. 다시 로그인해 주세요.",
@@ -187,7 +182,115 @@ class ScheduleActivity : AppCompatActivity() {
         moveToLogin()
     }
 
-    // Firestore에서 현재 로그인한 사용자의 일정만 불러오기
+    private fun makeStatusKey(time: String): String {
+        return "status_" + time
+            .trim()
+            .replace(":", "_")
+            .replace(" ", "_")
+    }
+
+    private fun isDelayedStatus(status: String?): Boolean {
+        return when (status?.trim()?.uppercase(Locale.ROOT)) {
+            "DELAYED",
+            "DELAYED_10",
+            "DELAYED_30" -> true
+            else -> false
+        }
+    }
+
+    private fun getDailyStatuses(
+        documentData: Map<String, Any>,
+        date: String
+    ): Map<String, String> {
+
+        val dailyStatus =
+            documentData["dailyStatus"] as? Map<*, *>
+                ?: return emptyMap()
+
+        val dateStatus =
+            dailyStatus[date] as? Map<*, *>
+                ?: return emptyMap()
+
+        val result = mutableMapOf<String, String>()
+
+        dateStatus.forEach { (time, status) ->
+
+            val timeString = time as? String
+                ?: return@forEach
+
+            val statusString = status as? String
+                ?: return@forEach
+
+            result[timeString] = statusString.trim()
+        }
+
+        return result
+    }
+
+    private fun getLegacyStatuses(
+        documentData: Map<String, Any>
+    ): Map<String, String> {
+
+        val result = mutableMapOf<String, String>()
+
+        documentData.forEach { (key, value) ->
+
+            if (key.startsWith("status_") && value is String) {
+                result[key] = value.trim()
+            }
+        }
+
+        return result
+    }
+
+    private fun getScheduleAlarmStatus(
+        schedule: ScheduleItemWithId,
+        alarmTime: String
+    ): String {
+
+        return schedule.dailyStatuses[alarmTime]
+            ?.trim()
+            ?.uppercase(Locale.ROOT)
+            ?: schedule.legacyStatuses[makeStatusKey(alarmTime)]
+                ?.trim()
+                ?.uppercase(Locale.ROOT)
+            ?: "EXPECTED"
+    }
+
+    private fun parseAlarmTimeToMinutes(
+        timeString: String
+    ): Int {
+
+        return try {
+            val regex = Regex(
+                "(오전|오후)\\s*(\\d{1,2}):(\\d{2})"
+            )
+
+            val match = regex.find(timeString.trim())
+                ?: return Int.MAX_VALUE
+
+            val period = match.groupValues[1]
+            val hour = match.groupValues[2].toInt()
+            val minute = match.groupValues[3].toInt()
+
+            if (hour !in 1..12 || minute !in 0..59) {
+                return Int.MAX_VALUE
+            }
+
+            val hour24 = when {
+                period == "오전" && hour == 12 -> 0
+                period == "오후" && hour != 12 -> hour + 12
+                else -> hour
+            }
+
+            hour24 * 60 + minute
+
+        } catch (e: Exception) {
+            Int.MAX_VALUE
+        }
+    }
+
+    // Firebase에서 일정 불러오기
     private fun loadSchedulesFromFirestore() {
 
         val currentUser = auth.currentUser
@@ -207,13 +310,11 @@ class ScheduleActivity : AppCompatActivity() {
 
         Log.d("FIREBASE_CHECK", "Current UID: $userId")
 
-        // 현재 로그인한 사용자의 일정만 조회
         db.collection("medicationsSchedules")
             .whereEqualTo("userId", userId)
             .get()
             .addOnSuccessListener { documents ->
 
-                // 조회 도중 계정이 변경되었는지 확인
                 if (!isSameUser(userId)) {
                     handleAccountChanged()
                     return@addOnSuccessListener
@@ -229,6 +330,8 @@ class ScheduleActivity : AppCompatActivity() {
                 for (document in documents) {
 
                     try {
+                        val documentData = document.data
+
                         val title =
                             document.getString("title") ?: "제목 없음"
 
@@ -246,12 +349,32 @@ class ScheduleActivity : AppCompatActivity() {
                         val alarms =
                             (document.get("alarms") as? List<*>)
                                 ?.filterIsInstance<String>()
+                                ?.map { it.trim() }
+                                ?.filter { it.isNotBlank() }
+                                ?.distinct()
+                                ?: emptyList()
 
-                        val time = if (!alarms.isNullOrEmpty()) {
-                            alarms.joinToString(", ")
-                        } else {
-                            document.getString("scheduleTime") ?: "시간 미정"
-                        }
+                        val activeAlarms =
+                            if (alarms.isNotEmpty()) {
+                                alarms
+                            } else {
+                                listOfNotNull(
+                                    document.getString("scheduleTime")
+                                        ?.takeIf { it.isNotBlank() }
+                                )
+                            }
+
+                        val time =
+                            if (activeAlarms.isNotEmpty()) {
+                                activeAlarms.joinToString(", ")
+                            } else {
+                                "시간 미정"
+                            }
+
+                        val scheduleDates =
+                            (document.get("scheduleDates") as? List<*>)
+                                ?.filterIsInstance<String>()
+                                ?.distinct()
 
                         Log.d(
                             "FIREBASE_CHECK",
@@ -261,19 +384,36 @@ class ScheduleActivity : AppCompatActivity() {
                             시작일: $startDate
                             종료일: $endDate
                             유형: $type
-                            시간: $time
+                            기존 알람: $time
                             """.trimIndent()
                         )
 
-                        if (startDate.isNotEmpty()) {
-                            addScheduleRange(
-                                document.id,
-                                startDate,
-                                endDate,
-                                title,
-                                time,
-                                type
-                            )
+                        if (scheduleDates.isNullOrEmpty()) {
+
+                            if (startDate.isNotEmpty()) {
+                                addScheduleRange(
+                                    document.id,
+                                    startDate,
+                                    endDate,
+                                    title,
+                                    time,
+                                    type,
+                                    documentData
+                                )
+                            }
+
+                        } else {
+
+                            for (date in scheduleDates) {
+                                addSingleScheduleDate(
+                                    document.id,
+                                    date,
+                                    title,
+                                    time,
+                                    type,
+                                    documentData
+                                )
+                            }
                         }
 
                     } catch (e: Exception) {
@@ -289,7 +429,6 @@ class ScheduleActivity : AppCompatActivity() {
                 renderScheduleList()
             }
             .addOnFailureListener { e ->
-
                 Log.e(
                     "FIREBASE_CHECK",
                     "Firestore 일정 조회 실패",
@@ -304,22 +443,73 @@ class ScheduleActivity : AppCompatActivity() {
             }
     }
 
-    // 일정의 시작일부터 종료일까지 날짜별로 등록
+    private fun addSingleScheduleDate(
+        docId: String,
+        dateStr: String,
+        title: String,
+        time: String,
+        type: String,
+        documentData: Map<String, Any>
+    ) {
+
+        try {
+            val parts = dateStr.split("-")
+            if (parts.size != 3) return
+
+            val year = parts[0].toInt()
+            val month = parts[1].toInt()
+            val day = parts[2].toInt()
+
+            val dailyStatuses = getDailyStatuses(
+                documentData,
+                dateStr
+            )
+
+            val legacyStatuses = getLegacyStatuses(documentData)
+
+            allSchedules.add(
+                ScheduleItemWithId(
+                    documentId = docId,
+                    year = year,
+                    month = month,
+                    day = day,
+                    title = title,
+                    time = time,
+                    type = type,
+                    dateString = dateStr,
+                    dailyStatuses = dailyStatuses,
+                    legacyStatuses = legacyStatuses
+                )
+            )
+
+        } catch (e: Exception) {
+            Log.e(
+                "ScheduleActivity",
+                "일정 날짜 변환 실패: $dateStr",
+                e
+            )
+        }
+    }
+
     private fun addScheduleRange(
         docId: String,
         startDateStr: String,
         endDateStr: String,
         title: String,
         time: String,
-        type: String
+        type: String,
+        documentData: Map<String, Any>
     ) {
 
         try {
             val startParts = startDateStr.split("-")
             val endParts = endDateStr.split("-")
 
-            if (startParts.size < 3 || endParts.size < 3) {
-                Log.e("ScheduleActivity", "날짜 형식 오류: $startDateStr")
+            if (startParts.size != 3 || endParts.size != 3) {
+                Log.e(
+                    "ScheduleActivity",
+                    "날짜 형식 오류: $startDateStr"
+                )
                 return
             }
 
@@ -347,7 +537,6 @@ class ScheduleActivity : AppCompatActivity() {
                 set(Calendar.MILLISECOND, 0)
             }
 
-            // 시작일이 종료일보다 늦으면 등록하지 않음
             if (startCal.after(endCal)) {
                 Log.e(
                     "ScheduleActivity",
@@ -362,15 +551,33 @@ class ScheduleActivity : AppCompatActivity() {
                 val month = startCal.get(Calendar.MONTH) + 1
                 val day = startCal.get(Calendar.DAY_OF_MONTH)
 
+                val dateString = String.format(
+                    Locale.KOREA,
+                    "%04d-%02d-%02d",
+                    year,
+                    month,
+                    day
+                )
+
+                val dailyStatuses = getDailyStatuses(
+                    documentData,
+                    dateString
+                )
+
+                val legacyStatuses = getLegacyStatuses(documentData)
+
                 allSchedules.add(
                     ScheduleItemWithId(
-                        docId,
-                        year,
-                        month,
-                        day,
-                        title,
-                        time,
-                        type
+                        documentId = docId,
+                        year = year,
+                        month = month,
+                        day = day,
+                        title = title,
+                        time = time,
+                        type = type,
+                        dateString = dateString,
+                        dailyStatuses = dailyStatuses,
+                        legacyStatuses = legacyStatuses
                     )
                 )
 
@@ -378,14 +585,19 @@ class ScheduleActivity : AppCompatActivity() {
             }
 
         } catch (e: Exception) {
-            Log.e("ScheduleActivity", "일정 날짜 변환 실패", e)
+            Log.e(
+                "ScheduleActivity",
+                "일정 날짜 변환 실패",
+                e
+            )
         }
     }
 
-    // 요일 표시
     private fun setupWeekdayHeader() {
 
-        val weekdays = listOf("일", "월", "화", "수", "목", "금", "토")
+        val weekdays = listOf(
+            "일", "월", "화", "수", "목", "금", "토"
+        )
 
         for (day in weekdays) {
 
@@ -414,7 +626,6 @@ class ScheduleActivity : AppCompatActivity() {
         }
     }
 
-    // 이전 달 / 다음 달 이동
     private fun moveMonth(offset: Int) {
 
         currentMonth += offset
@@ -432,7 +643,6 @@ class ScheduleActivity : AppCompatActivity() {
         renderScheduleList()
     }
 
-    // 달력 표시
     private fun renderCalendar() {
 
         calendarGrid.removeAllViews()
@@ -442,7 +652,11 @@ class ScheduleActivity : AppCompatActivity() {
 
         val calendar = Calendar.getInstance()
 
-        calendar.set(currentYear, currentMonth - 1, 1)
+        calendar.set(
+            currentYear,
+            currentMonth - 1,
+            1
+        )
 
         val firstDayOfWeek =
             calendar.get(Calendar.DAY_OF_WEEK) - 1
@@ -458,7 +672,6 @@ class ScheduleActivity : AppCompatActivity() {
             if (dayCounter > daysInMonth) break
 
             val weekRow = LinearLayout(this)
-
             weekRow.orientation = LinearLayout.HORIZONTAL
 
             weekRow.layoutParams = LinearLayout.LayoutParams(
@@ -509,7 +722,6 @@ class ScheduleActivity : AppCompatActivity() {
                                 thisDay == selectedDay
 
                     if (isSelected) {
-
                         dayNumberText.background =
                             ContextCompat.getDrawable(
                                 this,
@@ -519,15 +731,12 @@ class ScheduleActivity : AppCompatActivity() {
                         dayNumberText.setTextColor(Color.WHITE)
 
                     } else {
-
                         dayNumberText.background = null
-
                         dayNumberText.setTextColor(
                             Color.parseColor("#1A1A1A")
                         )
                     }
 
-                    // 해당 날짜에 등록된 일정 확인
                     val schedulesForDay = allSchedules.filter {
                         it.year == currentYear &&
                                 it.month == currentMonth &&
@@ -538,8 +747,20 @@ class ScheduleActivity : AppCompatActivity() {
 
                     for (schedule in schedulesForDay) {
 
-                        val dot = View(this)
+                        val isMedicine =
+                            schedule.type == "medicine" ||
+                                    schedule.type == "복약"
 
+                        val hasVisibleSchedule =
+                            if (isMedicine) {
+                                getVisibleAlarmTimes(schedule).isNotEmpty()
+                            } else {
+                                true
+                            }
+
+                        if (!hasVisibleSchedule) continue
+
+                        val dot = View(this)
                         val dotSize = 6.dpToPx()
 
                         val params = LinearLayout.LayoutParams(
@@ -548,12 +769,14 @@ class ScheduleActivity : AppCompatActivity() {
                         )
 
                         params.marginEnd = 2.dpToPx()
-
                         dot.layoutParams = params
 
                         dot.background = ContextCompat.getDrawable(
                             this,
-                            if (schedule.type == "hospital") {
+                            if (
+                                schedule.type == "hospital" ||
+                                schedule.type == "병원"
+                            ) {
                                 R.drawable.circle_number_bg
                             } else {
                                 R.drawable.circle_mic_done_bg
@@ -563,7 +786,6 @@ class ScheduleActivity : AppCompatActivity() {
                         dotContainer.addView(dot)
                     }
 
-                    // 날짜 선택
                     dayView.setOnClickListener {
 
                         selectedYear = currentYear
@@ -575,7 +797,6 @@ class ScheduleActivity : AppCompatActivity() {
                     }
 
                     weekRow.addView(dayView)
-
                     dayCounter++
 
                 } else {
@@ -593,12 +814,87 @@ class ScheduleActivity : AppCompatActivity() {
             }
 
             calendarGrid.addView(weekRow)
-
             isFirstWeek = false
         }
     }
 
-    // 선택한 날짜의 일정 목록 표시
+    // 화면에 표시할 알람 시간
+    // DELETED 상태인 알람은 표시하지 않음
+    private fun getVisibleAlarmTimes(
+        schedule: ScheduleItemWithId
+    ): List<String> {
+
+        if (
+            schedule.type != "medicine" &&
+            schedule.type != "복약"
+        ) {
+            return emptyList()
+        }
+
+        val originalAlarmTimes =
+            if (schedule.time == "시간 미정") {
+                emptyList()
+            } else {
+                schedule.time
+                    .split(",")
+                    .map { it.trim() }
+                    .filter { it.isNotBlank() }
+            }
+
+        val visibleTimes = mutableSetOf<String>()
+
+        // 기존 alarms 배열에 저장된 알람
+        originalAlarmTimes.forEach { alarmTime ->
+
+            val status = getScheduleAlarmStatus(
+                schedule,
+                alarmTime
+            )
+
+            if (
+                !isDelayedStatus(status) &&
+                status != "DELETED"
+            ) {
+                visibleTimes.add(alarmTime)
+            }
+
+            Log.d(
+                "SCHEDULE_ALARM",
+                "${schedule.dateString} / $alarmTime / $status / 표시=${status != "DELETED" && !isDelayedStatus(status)}"
+            )
+        }
+
+        // dailyStatus에 새로 저장된 알람 반영
+        schedule.dailyStatuses.forEach { (alarmTime, statusValue) ->
+
+            val status = statusValue.trim().uppercase(Locale.ROOT)
+
+            when (status) {
+
+                "EXPECTED",
+                "COMPLETED",
+                "SKIPPED" -> {
+                    visibleTimes.add(alarmTime)
+                }
+
+                "DELAYED",
+                "DELAYED_10",
+                "DELAYED_30",
+                "DELETED" -> {
+                    visibleTimes.remove(alarmTime)
+                }
+            }
+        }
+
+        return visibleTimes.sortedWith(
+            compareBy<String> {
+                parseAlarmTimeToMinutes(it)
+            }.thenBy {
+                it
+            }
+        )
+    }
+
     private fun renderScheduleList() {
 
         scheduleListContainer.removeAllViews()
@@ -611,16 +907,15 @@ class ScheduleActivity : AppCompatActivity() {
 
         for (schedule in schedulesForSelectedDay) {
 
-            // 약 일정에 여러 개의 알람 시간이 있는 경우
-            if (
-                schedule.type == "medicine" &&
-                schedule.time.contains(",")
-            ) {
+            val isMedicine =
+                schedule.type == "medicine" ||
+                        schedule.type == "복약"
 
-                val alarmTimes =
-                    schedule.time.split(",").map { it.trim() }
+            if (isMedicine) {
 
-                for (alarmTime in alarmTimes) {
+                val visibleAlarmTimes = getVisibleAlarmTimes(schedule)
+
+                for (alarmTime in visibleAlarmTimes) {
 
                     val cardView = LayoutInflater.from(this)
                         .inflate(
@@ -648,7 +943,8 @@ class ScheduleActivity : AppCompatActivity() {
                         showScheduleManageDialog(
                             schedule.documentId,
                             alarmTime,
-                            schedule.title
+                            schedule.title,
+                            schedule.dateString
                         )
                     }
 
@@ -676,18 +972,15 @@ class ScheduleActivity : AppCompatActivity() {
                     R.id.scheduleDot
                 ).background = ContextCompat.getDrawable(
                     this,
-                    if (schedule.type == "hospital") {
-                        R.drawable.circle_number_bg
-                    } else {
-                        R.drawable.circle_mic_done_bg
-                    }
+                    R.drawable.circle_number_bg
                 )
 
                 cardView.setOnClickListener {
                     showScheduleManageDialog(
                         schedule.documentId,
                         schedule.time,
-                        schedule.title
+                        schedule.title,
+                        schedule.dateString
                     )
                 }
 
@@ -696,11 +989,11 @@ class ScheduleActivity : AppCompatActivity() {
         }
     }
 
-    // 일정 관리 다이얼로그
     private fun showScheduleManageDialog(
         documentId: String,
         targetTime: String,
-        medicationTitle: String
+        medicationTitle: String,
+        targetDate: String
     ) {
 
         if (auth.currentUser == null) {
@@ -729,7 +1022,6 @@ class ScheduleActivity : AppCompatActivity() {
                 R.id.btnEditSchedule
             )
 
-        // 약 이름을 반영한 전체 일정 삭제 버튼 문구
         val cleanName =
             medicationTitle.substringBefore("(").trim()
 
@@ -748,7 +1040,6 @@ class ScheduleActivity : AppCompatActivity() {
             ColorDrawable(Color.TRANSPARENT)
         )
 
-        // 일정 수정
         btnEditSchedule.setOnClickListener {
 
             dialog.dismiss()
@@ -768,32 +1059,32 @@ class ScheduleActivity : AppCompatActivity() {
             startActivity(intent)
         }
 
-        // 특정 알람 삭제
         btnDeleteSpecificAlarm.setOnClickListener {
 
             dialog.dismiss()
 
             deleteSpecificAlarm(
                 documentId,
-                targetTime
+                targetTime,
+                targetDate
             )
         }
 
-        // 전체 일정 삭제
         btnDeleteEntireSchedule.setOnClickListener {
 
             dialog.dismiss()
-
             deleteEntireSchedule(documentId)
         }
 
         dialog.show()
     }
 
-    // 특정 알람 삭제
+    // 특정 날짜의 특정 알람만 삭제
+    // alarms 배열은 수정하지 않고 DELETED 상태로 저장
     private fun deleteSpecificAlarm(
         documentId: String,
-        targetAlarmTime: String
+        targetAlarmTime: String,
+        targetDate: String
     ) {
 
         val currentUser = auth.currentUser
@@ -805,22 +1096,19 @@ class ScheduleActivity : AppCompatActivity() {
 
         val userId = currentUser.uid
 
-        val db = FirebaseFirestore.getInstance()
-
-        val docRef = db.collection("medicationsSchedules")
+        val docRef = FirebaseFirestore.getInstance()
+            .collection("medicationsSchedules")
             .document(documentId)
 
         docRef.get()
             .addOnSuccessListener ownerCheck@{ document ->
 
-                // 계정 변경 확인
                 if (!isSameUser(userId)) {
                     handleAccountChanged()
                     return@ownerCheck
                 }
 
                 if (!document.exists()) {
-
                     Toast.makeText(
                         this,
                         "삭제할 일정을 찾을 수 없습니다.",
@@ -831,9 +1119,7 @@ class ScheduleActivity : AppCompatActivity() {
                     return@ownerCheck
                 }
 
-                // 문서 소유자 확인
                 if (document.getString("userId") != userId) {
-
                     Toast.makeText(
                         this,
                         "해당 일정을 삭제할 권한이 없습니다.",
@@ -846,134 +1132,71 @@ class ScheduleActivity : AppCompatActivity() {
                 val type =
                     document.getString("type") ?: "hospital"
 
-                val startDate =
-                    document.getString("startDate") ?: ""
+                if (type != "medicine" && type != "복약") {
+                    Toast.makeText(
+                        this,
+                        "복약 알람만 개별 삭제할 수 있습니다.",
+                        Toast.LENGTH_SHORT
+                    ).show()
 
-                val endDate =
-                    document.getString("endDate")
-                        ?.takeIf { it.isNotEmpty() }
-                        ?: startDate
-
-                // 기존 알람 목록 가져오기
-                // alarms 배열이 없으면 scheduleTime을 대신 사용
-                val storedAlarms =
-                    (document.get("alarms") as? List<*>)
-                        ?.mapNotNull { it as? String }
-                        ?: emptyList()
-
-                val oldAlarms = if (storedAlarms.isNotEmpty()) {
-                    storedAlarms
-                } else {
-                    listOfNotNull(
-                        document.getString("scheduleTime")
-                    )
+                    return@ownerCheck
                 }
 
-                val alarmsList = oldAlarms.toMutableList()
-
-                // 선택한 알람 제거
-                alarmsList.remove(targetAlarmTime)
+                // 기존 dailyStatus를 유지하면서
+                // 선택한 날짜와 시간만 DELETED로 변경
+                val updatedDailyStatus = buildDailyStatusWithDeletedAlarm(
+                    existingData = document.get("dailyStatus"),
+                    date = targetDate,
+                    time = targetAlarmTime
+                )
 
                 if (!isSameUser(userId)) {
                     handleAccountChanged()
                     return@ownerCheck
                 }
 
-                if (alarmsList.isEmpty()) {
+                docRef.update(
+                    "dailyStatus",
+                    updatedDailyStatus
+                )
+                    .addOnSuccessListener {
 
-                    // 남은 알람이 없으면 일정 문서 전체 삭제
-                    docRef.delete()
-                        .addOnSuccessListener {
-
-                            if (!isSameUser(userId)) {
-                                handleAccountChanged()
-                                return@addOnSuccessListener
-                            }
-
-                            // 기존에 등록된 알람 모두 취소
-                            if (type == "medicine") {
-                                ScheduleAddActivity.cancelMedicationAlarms(
-                                    this,
-                                    documentId,
-                                    startDate,
-                                    endDate,
-                                    oldAlarms
-                                )
-                            }
-
-                            Toast.makeText(
-                                this,
-                                "일정이 삭제되었습니다.",
-                                Toast.LENGTH_SHORT
-                            ).show()
-
-                            loadSchedulesFromFirestore()
-                        }
-                        .addOnFailureListener { e ->
-
-                            Log.e(
-                                "ScheduleActivity",
-                                "일정 삭제 실패",
-                                e
-                            )
-
-                            Toast.makeText(
-                                this,
-                                "일정 삭제에 실패했습니다.",
-                                Toast.LENGTH_SHORT
-                            ).show()
+                        if (!isSameUser(userId)) {
+                            handleAccountChanged()
+                            return@addOnSuccessListener
                         }
 
-                } else {
+                        // 선택한 날짜의 해당 시간 알람만 취소
+                        ScheduleAddActivity.cancelMedicationAlarms(
+                            this,
+                            documentId,
+                            targetDate,
+                            targetDate,
+                            listOf(targetAlarmTime)
+                        )
 
-                    // 선택한 알람만 제거하고 나머지 알람 유지
-                    val updateData = hashMapOf<String, Any>(
-                        "alarms" to alarmsList,
-                        "scheduleTime" to alarmsList.first()
-                    )
+                        Toast.makeText(
+                            this,
+                            "$targetAlarmTime 알람이 삭제되었습니다.",
+                            Toast.LENGTH_SHORT
+                        ).show()
 
-                    docRef.update(updateData)
-                        .addOnSuccessListener {
+                        loadSchedulesFromFirestore()
+                    }
+                    .addOnFailureListener { e ->
 
-                            if (!isSameUser(userId)) {
-                                handleAccountChanged()
-                                return@addOnSuccessListener
-                            }
+                        Log.e(
+                            "ScheduleActivity",
+                            "개별 알람 삭제 실패",
+                            e
+                        )
 
-                            // 삭제한 알람만 AlarmManager에서 취소
-                            if (type == "medicine") {
-                                ScheduleAddActivity.cancelMedicationAlarms(
-                                    this,
-                                    documentId,
-                                    startDate,
-                                    endDate,
-                                    listOf(targetAlarmTime)
-                                )
-                            }
-
-                            Toast.makeText(
-                                this,
-                                "알람이 삭제되었습니다.",
-                                Toast.LENGTH_SHORT
-                            ).show()
-
-                            loadSchedulesFromFirestore()
-                        }
-                        .addOnFailureListener { e ->
-
-                            Log.e(
-                                "ScheduleActivity",
-                                "알람 삭제 실패",
-                                e
-                            )
-
-                            Toast.makeText(
-                                this,
-                                "알람 삭제에 실패했습니다.",
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        }
-                }
+                        Toast.makeText(
+                            this,
+                            "알람 삭제에 실패했습니다: ${e.message}",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
             }
             .addOnFailureListener { e ->
 
@@ -996,6 +1219,51 @@ class ScheduleActivity : AppCompatActivity() {
             }
     }
 
+    // 기존 dailyStatus를 보존하면서 특정 시간에 DELETED 저장
+    private fun buildDailyStatusWithDeletedAlarm(
+        existingData: Any?,
+        date: String,
+        time: String
+    ): MutableMap<String, Any> {
+
+        val result = mutableMapOf<String, Any>()
+
+        val existingDates = existingData as? Map<*, *>
+
+        existingDates?.forEach { (dateKey, dateValue) ->
+
+            val dateString = dateKey as? String
+                ?: return@forEach
+
+            val existingTimes = dateValue as? Map<*, *>
+                ?: return@forEach
+
+            val copiedTimes = mutableMapOf<String, Any>()
+
+            existingTimes.forEach { (timeKey, statusValue) ->
+
+                val timeString = timeKey as? String
+                    ?: return@forEach
+
+                val statusString = statusValue as? String
+                    ?: return@forEach
+
+                copiedTimes[timeString] = statusString
+            }
+
+            result[dateString] = copiedTimes
+        }
+
+        val targetTimes =
+            (result[date] as? MutableMap<String, Any>)
+                ?: mutableMapOf()
+
+        targetTimes[time] = "DELETED"
+        result[date] = targetTimes
+
+        return result
+    }
+
     // 전체 일정 삭제
     private fun deleteEntireSchedule(documentId: String) {
 
@@ -1008,12 +1276,10 @@ class ScheduleActivity : AppCompatActivity() {
 
         val userId = currentUser.uid
 
-        val db = FirebaseFirestore.getInstance()
-
-        val docRef = db.collection("medicationsSchedules")
+        val docRef = FirebaseFirestore.getInstance()
+            .collection("medicationsSchedules")
             .document(documentId)
 
-        // 삭제 전에 문서 소유자 확인
         docRef.get()
             .addOnSuccessListener ownerCheck@{ document ->
 
@@ -1023,7 +1289,6 @@ class ScheduleActivity : AppCompatActivity() {
                 }
 
                 if (!document.exists()) {
-
                     Toast.makeText(
                         this,
                         "삭제할 일정을 찾을 수 없습니다.",
@@ -1034,9 +1299,7 @@ class ScheduleActivity : AppCompatActivity() {
                     return@ownerCheck
                 }
 
-                // 다른 사용자의 일정은 삭제할 수 없음
                 if (document.getString("userId") != userId) {
-
                     Toast.makeText(
                         this,
                         "해당 일정을 삭제할 권한이 없습니다.",
@@ -1046,7 +1309,6 @@ class ScheduleActivity : AppCompatActivity() {
                     return@ownerCheck
                 }
 
-                // 알람 취소에 필요한 정보 보관
                 val type =
                     document.getString("type") ?: "hospital"
 
@@ -1063,15 +1325,20 @@ class ScheduleActivity : AppCompatActivity() {
                         ?.mapNotNull { it as? String }
                         ?: emptyList()
 
-                val alarms = if (storedAlarms.isNotEmpty()) {
-                    storedAlarms
-                } else if (type == "medicine") {
-                    listOfNotNull(
-                        document.getString("scheduleTime")
-                    )
-                } else {
-                    emptyList()
-                }
+                val alarms =
+                    if (storedAlarms.isNotEmpty()) {
+                        storedAlarms
+                    } else if (
+                        type == "medicine" ||
+                        type == "복약"
+                    ) {
+                        listOfNotNull(
+                            document.getString("scheduleTime")
+                                ?.takeIf { it.isNotBlank() }
+                        )
+                    } else {
+                        emptyList()
+                    }
 
                 if (!isSameUser(userId)) {
                     handleAccountChanged()
@@ -1086,8 +1353,10 @@ class ScheduleActivity : AppCompatActivity() {
                             return@addOnSuccessListener
                         }
 
-                        // Firestore 삭제 성공 후 등록된 알람 모두 취소
-                        if (type == "medicine") {
+                        if (
+                            type == "medicine" ||
+                            type == "복약"
+                        ) {
                             ScheduleAddActivity.cancelMedicationAlarms(
                                 this,
                                 documentId,
@@ -1141,7 +1410,6 @@ class ScheduleActivity : AppCompatActivity() {
             }
     }
 
-    // dp를 px로 변환
     private fun Int.dpToPx(): Int {
         return (this * resources.displayMetrics.density).toInt()
     }

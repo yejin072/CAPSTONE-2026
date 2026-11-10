@@ -9,7 +9,7 @@
     android:paddingHorizontal="16dp"
     android:background="#FFFFFF">
 
-    <!-- 시간 텍스트 (굵기 일반 normal 적용) -->
+    <!-- 시간 텍스트 -->
     <TextView
         android:id="@+id/timeText"
         android:layout_width="0dp"
@@ -28,31 +28,7 @@
         android:layout_marginEnd="16dp"
         android:checked="true" />
 
-    <!-- 위로 이동 (▲) 파란색 화살표 -->
-    <ImageView
-        android:id="@+id/btnUp"
-        android:layout_width="24dp"
-        android:layout_height="24dp"
-        android:layout_marginEnd="8dp"
-        android:background="?attr/selectableItemBackgroundBorderless"
-        android:contentDescription="위로"
-        android:padding="2dp"
-        android:src="@android:drawable/arrow_up_float"
-        app:tint="#3B59BA" />
-
-    <!-- 아래로 이동 (▼) 파란색 화살표 -->
-    <ImageView
-        android:id="@+id/btnDown"
-        android:layout_width="24dp"
-        android:layout_height="24dp"
-        android:layout_marginEnd="8dp"
-        android:background="?attr/selectableItemBackgroundBorderless"
-        android:contentDescription="아래로"
-        android:padding="2dp"
-        android:src="@android:drawable/arrow_down_float"
-        app:tint="#3B59BA" />
-
-    <!-- 삭제 (X) 빨간색 버튼 -->
+    <!-- 삭제 버튼 -->
     <ImageView
         android:id="@+id/btnDelete"
         android:layout_width="24dp"
