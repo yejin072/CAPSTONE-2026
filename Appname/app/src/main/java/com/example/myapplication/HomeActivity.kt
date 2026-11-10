@@ -16,6 +16,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.DocumentSnapshot
 import java.util.Calendar
 import java.util.Locale
 import android.graphics.drawable.ColorDrawable
@@ -28,6 +29,14 @@ class HomeActivity : AppCompatActivity() {
     private var currentYear = 0
     private var currentMonth = 0
     private var currentDay = 0
+
+    // 홈 화면에 표시할 복약 일정 데이터
+    private data class HomeMedicationEntry(
+        val document: DocumentSnapshot,
+        val title: String,
+        val alarmTime: String,
+        var status: String
+    )
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -255,6 +264,36 @@ class HomeActivity : AppCompatActivity() {
             .toSet()
     }
 
+    // 특정 날짜의 변경된 복약 시간 가져오기
+    private fun getDailyAlarmOverrides(
+        documentData: Map<String, Any>,
+        date: String
+    ): Map<String, String> {
+
+        val overrides =
+            documentData["dailyAlarmOverrides"] as? Map<*, *>
+                ?: return emptyMap()
+
+        val dateOverrides =
+            overrides[date] as? Map<*, *>
+                ?: return emptyMap()
+
+        return dateOverrides.mapNotNull { (originalTime, changedTime) ->
+
+            val original = originalTime as? String
+            val changed = changedTime as? String
+
+            if (
+                original.isNullOrBlank() ||
+                changed.isNullOrBlank()
+            ) {
+                null
+            } else {
+                original.trim() to changed.trim()
+            }
+        }.toMap()
+    }
+
     private fun getMedicationStatus(
         documentData: Map<String, Any>,
         date: String,
@@ -325,7 +364,7 @@ class HomeActivity : AppCompatActivity() {
 
     // 복용 시간이 지난 경우 자동 건너뛰기
     private fun updateSkippedStatus(
-        document: com.google.firebase.firestore.DocumentSnapshot,
+        document: DocumentSnapshot,
         date: String,
         time: String
     ) {
@@ -423,6 +462,9 @@ class HomeActivity : AppCompatActivity() {
 
                 container?.removeAllViews()
 
+                // 복약 카드를 먼저 모은 뒤 시간순으로 정렬하기 위한 목록
+                val medicationEntries = mutableListOf<HomeMedicationEntry>()
+
                 for (document in documents) {
 
                     try {
@@ -490,7 +532,7 @@ class HomeActivity : AppCompatActivity() {
                                 ?.distinct()
                                 ?: emptyList()
 
-                        val todayAlarms =
+                        val originalAlarms =
                             if (alarmsList.isNotEmpty()) {
 
                                 alarmsList
@@ -507,6 +549,20 @@ class HomeActivity : AppCompatActivity() {
                                 }
                             }
 
+                        // 오늘 날짜의 변경 시간 가져오기
+                        val todayOverrides = getDailyAlarmOverrides(
+                            documentData,
+                            formattedTodayStr
+                        )
+
+                        // 기본 시간 대신 변경된 시간 사용
+                        val todayAlarms = originalAlarms.map { originalTime ->
+
+                            todayOverrides.entries.firstOrNull {
+                                it.key.trim() == originalTime.trim()
+                            }?.value ?: originalTime
+                        }.distinct()
+
                         // 오늘 삭제된 알람 목록
                         val deletedAlarmTimes = getDeletedAlarmTimes(
                             documentData,
@@ -517,14 +573,15 @@ class HomeActivity : AppCompatActivity() {
 
                             val normalizedAlarmTime = alarmTime.trim()
 
-                            // 삭제된 알람은 홈 화면에서 제외
-                            if (normalizedAlarmTime in deletedAlarmTimes) {
+                            val originalTime = originalAlarms.firstOrNull { original ->
+                                (todayOverrides[original.trim()] ?: original).trim() ==
+                                        normalizedAlarmTime
+                            } ?: normalizedAlarmTime
 
-                                Log.d(
-                                    "HOME_MEDICATION",
-                                    "삭제된 알람 표시 제외: $formattedTodayStr / $normalizedAlarmTime"
-                                )
-
+                            if (
+                                normalizedAlarmTime in deletedAlarmTimes ||
+                                originalTime.trim() in deletedAlarmTimes
+                            ) {
                                 continue
                             }
 
@@ -546,33 +603,6 @@ class HomeActivity : AppCompatActivity() {
                             }
 
                             totalAlarmCount++
-
-                            if (container == null) continue
-
-                            val cardItemView =
-                                LayoutInflater.from(this).inflate(
-                                    R.layout.item_medicine_summary,
-                                    container,
-                                    false
-                                )
-
-                            val tvName =
-                                cardItemView.findViewById<TextView>(
-                                    R.id.medicineName
-                                )
-
-                            val tvDosage =
-                                cardItemView.findViewById<TextView>(
-                                    R.id.medicineDosage
-                                )
-
-                            val tvStatus =
-                                cardItemView.findViewById<TextView>(
-                                    R.id.tvStatusButton
-                                )
-
-                            tvName?.text = title
-                            tvDosage?.text = normalizedAlarmTime
 
                             // 예정 시간이 31분 이상 지난 경우 자동 건너뛰기
                             val alarmMillis = parseAlarmTimeToMillis(
@@ -598,61 +628,15 @@ class HomeActivity : AppCompatActivity() {
                                 )
                             }
 
-                            // 상태별 UI 표시
-                            val backgroundDrawable =
-                                GradientDrawable().apply {
-                                    shape = GradientDrawable.RECTANGLE
-                                    cornerRadius = 24f
-                                }
-
-                            when (alarmStatus) {
-
-                                "COMPLETED" -> {
-
-                                    tvStatus?.text = "완료"
-
-                                    tvStatus?.setTextColor(
-                                        Color.parseColor("#155724")
-                                    )
-
-                                    backgroundDrawable.setColor(
-                                        Color.parseColor("#D4EDDA")
-                                    )
-                                }
-
-                                "SKIPPED",
-                                "DELAYED",
-                                "DELAYED_10",
-                                "DELAYED_30" -> {
-
-                                    tvStatus?.text = "종료"
-
-                                    tvStatus?.setTextColor(
-                                        Color.parseColor("#383D41")
-                                    )
-
-                                    backgroundDrawable.setColor(
-                                        Color.parseColor("#E2E3E5")
-                                    )
-                                }
-
-                                else -> {
-
-                                    tvStatus?.text = "예정"
-
-                                    tvStatus?.setTextColor(
-                                        Color.parseColor("#721C24")
-                                    )
-
-                                    backgroundDrawable.setColor(
-                                        Color.parseColor("#F8D7DA")
-                                    )
-                                }
-                            }
-
-                            tvStatus?.background = backgroundDrawable
-
-                            container.addView(cardItemView)
+                            // 카드를 바로 추가하지 않고 목록에 저장
+                            medicationEntries.add(
+                                HomeMedicationEntry(
+                                    document = document,
+                                    title = title,
+                                    alarmTime = normalizedAlarmTime,
+                                    status = alarmStatus
+                                )
+                            )
                         }
 
                     } catch (e: Exception) {
@@ -662,6 +646,108 @@ class HomeActivity : AppCompatActivity() {
                             "일정 표시 중 오류: ${document.id}",
                             e
                         )
+                    }
+                }
+
+                // 모든 일정의 알람 시간을 기준으로 전체 정렬
+                val sortedEntries = medicationEntries.sortedWith(
+                    compareBy<HomeMedicationEntry> {
+                        parseAlarmTimeToMillis(
+                            formattedTodayStr,
+                            it.alarmTime
+                        ).let { millis ->
+                            if (millis == 0L) Long.MAX_VALUE else millis
+                        }
+                    }.thenBy {
+                        it.title
+                    }
+                )
+
+                // 정렬된 순서대로 카드 생성
+                if (container != null) {
+
+                    for (entry in sortedEntries) {
+
+                        val cardItemView =
+                            LayoutInflater.from(this).inflate(
+                                R.layout.item_medicine_summary,
+                                container,
+                                false
+                            )
+
+                        val tvName =
+                            cardItemView.findViewById<TextView>(
+                                R.id.medicineName
+                            )
+
+                        val tvDosage =
+                            cardItemView.findViewById<TextView>(
+                                R.id.medicineDosage
+                            )
+
+                        val tvStatus =
+                            cardItemView.findViewById<TextView>(
+                                R.id.tvStatusButton
+                            )
+
+                        tvName?.text = entry.title
+                        tvDosage?.text = entry.alarmTime
+
+                        // 상태별 UI 표시
+                        val backgroundDrawable =
+                            GradientDrawable().apply {
+                                shape = GradientDrawable.RECTANGLE
+                                cornerRadius = 24f
+                            }
+
+                        when (entry.status) {
+
+                            "COMPLETED" -> {
+
+                                tvStatus?.text = "완료"
+
+                                tvStatus?.setTextColor(
+                                    Color.parseColor("#155724")
+                                )
+
+                                backgroundDrawable.setColor(
+                                    Color.parseColor("#D4EDDA")
+                                )
+                            }
+
+                            "SKIPPED",
+                            "DELAYED",
+                            "DELAYED_10",
+                            "DELAYED_30" -> {
+
+                                tvStatus?.text = "종료"
+
+                                tvStatus?.setTextColor(
+                                    Color.parseColor("#383D41")
+                                )
+
+                                backgroundDrawable.setColor(
+                                    Color.parseColor("#E2E3E5")
+                                )
+                            }
+
+                            else -> {
+
+                                tvStatus?.text = "예정"
+
+                                tvStatus?.setTextColor(
+                                    Color.parseColor("#721C24")
+                                )
+
+                                backgroundDrawable.setColor(
+                                    Color.parseColor("#F8D7DA")
+                                )
+                            }
+                        }
+
+                        tvStatus?.background = backgroundDrawable
+
+                        container.addView(cardItemView)
                     }
                 }
 

@@ -1,3 +1,4 @@
+
 package com.example.myapplication
 
 import android.Manifest
@@ -96,7 +97,6 @@ class AlarmReceiver : BroadcastReceiver() {
                     "documentId=$documentId"
         )
 
-        // 자동 종료
         if (action == ACTION_AUTO_DISMISS) {
             handleAutoDismiss(context, notificationId)
             return
@@ -120,6 +120,18 @@ class AlarmReceiver : BroadcastReceiver() {
             scheduleDay
         )
 
+        /*
+         * 최초 알람이 예정되어 있던 날짜.
+         *
+         * 일반 반복 알람에서는 scheduleDate를 사용하고,
+         * 스누즈 알람에서는 전달받은 original_schedule_date를 사용한다.
+         *
+         * 따라서 자정을 넘어 스누즈하더라도 최초 날짜가 유지된다.
+         */
+        val originalScheduleDate =
+            intent.getStringExtra("original_schedule_date")
+                ?: scheduleDate
+
         // =====================================
         // 복용 완료
         // =====================================
@@ -141,7 +153,6 @@ class AlarmReceiver : BroadcastReceiver() {
                 .cancel(notificationId)
 
             Log.d(TAG_ALARM, "복용 완료: $timeStr")
-
             return
         }
 
@@ -166,7 +177,6 @@ class AlarmReceiver : BroadcastReceiver() {
                 .cancel(notificationId)
 
             Log.d(TAG_ALARM, "복용 건너뛰기: $timeStr")
-
             return
         }
 
@@ -179,13 +189,12 @@ class AlarmReceiver : BroadcastReceiver() {
             action == ACTION_SNOOZE_30
         ) {
 
-            // 기존 알림의 자동 종료 예약 취소
             cancelAutoDismiss(context, notificationId)
 
             val delayMinutes =
                 if (action == ACTION_SNOOZE_10) 10 else 30
 
-            // 현재 시각 기준으로 스누즈 시간 계산
+            // 버튼을 누른 현재 시각을 기준으로 계산
             val delayedCal = Calendar.getInstance().apply {
                 add(Calendar.MINUTE, delayMinutes)
                 set(Calendar.SECOND, 0)
@@ -203,25 +212,19 @@ class AlarmReceiver : BroadcastReceiver() {
             val oldStatusKey = makeStatusKey(timeStr)
             val newStatusKey = makeStatusKey(delayedTimeStr)
 
-            // 최초 알람 ID를 유지
             val snoozeNotificationId =
                 if (notificationId != 0) notificationId else 1
 
             Log.d(
                 TAG_SNOOZE,
-                "스누즈 버튼 클릭: 기존=$timeStr, " +
-                        "변경=$delayedTimeStr, " +
-                        "ID=$snoozeNotificationId"
+                "스누즈 버튼 클릭: " +
+                        "기존=$timeStr, 변경=$delayedTimeStr, " +
+                        "원래 날짜=$originalScheduleDate, " +
+                        "실제 예약 날짜=$newScheduleDate"
             )
 
             if (docRef != null) {
 
-                /*
-                 * 중요:
-                 * Firestore 트랜잭션은 비동기 작업이다.
-                 * goAsync()로 BroadcastReceiver의 작업이
-                 * 끝나기 전에 프로세스가 정리되는 것을 방지한다.
-                 */
                 val pendingResult = goAsync()
 
                 db.runTransaction { transaction ->
@@ -234,16 +237,26 @@ class AlarmReceiver : BroadcastReceiver() {
                         )
                     }
 
+                    /*
+                     * 중요:
+                     * 변경 정보는 최초 알람 날짜에 저장한다.
+                     * 실제 스누즈 예약 날짜(newScheduleDate)와
+                     * 최초 알람 날짜(originalScheduleDate)는 다를 수 있다.
+                     */
                     val dailyOverrides =
                         getUpdatedDailyAlarmOverrides(
                             existingData = snapshot.get(
                                 "dailyAlarmOverrides"
                             ),
-                            date = newScheduleDate,
+                            date = originalScheduleDate,
                             originalTime = originalTimeStr,
                             delayedTime = delayedTimeStr
                         )
 
+                    /*
+                     * 복용 상태는 실제 알람이 울렸던 날짜와
+                     * 새 알람이 예약된 날짜를 기준으로 관리한다.
+                     */
                     val dailyStatus =
                         getUpdatedDailyStatus(
                             existingData = snapshot.get("dailyStatus"),
@@ -262,7 +275,7 @@ class AlarmReceiver : BroadcastReceiver() {
                         newStatusKey to "EXPECTED"
                     )
 
-                    // 기존 alarms / scheduleTime은 변경하지 않음
+                    // alarms / scheduleTime은 변경하지 않는다.
                     transaction.update(docRef, updates)
 
                     null
@@ -272,7 +285,7 @@ class AlarmReceiver : BroadcastReceiver() {
                     Log.d(
                         TAG_SNOOZE,
                         "Firestore 스누즈 저장 성공: " +
-                                "$newScheduleDate / " +
+                                "$originalScheduleDate / " +
                                 "$originalTimeStr → $delayedTimeStr"
                     )
 
@@ -287,6 +300,7 @@ class AlarmReceiver : BroadcastReceiver() {
                             documentId = documentId,
                             delayedCal = delayedCal,
                             originalTimeStr = originalTimeStr,
+                            originalScheduleDate = originalScheduleDate,
                             notificationId = snoozeNotificationId
                         )
 
@@ -347,6 +361,7 @@ class AlarmReceiver : BroadcastReceiver() {
                     documentId = documentId,
                     delayedCal = delayedCal,
                     originalTimeStr = originalTimeStr,
+                    originalScheduleDate = originalScheduleDate,
                     notificationId = snoozeNotificationId
                 )
 
@@ -379,6 +394,7 @@ class AlarmReceiver : BroadcastReceiver() {
                 month = scheduleMonth,
                 day = scheduleDay,
                 originalTimeStr = originalTimeStr,
+                originalScheduleDate = originalScheduleDate,
                 notificationId = if (notificationId != 0) {
                     notificationId
                 } else {
@@ -446,6 +462,7 @@ class AlarmReceiver : BroadcastReceiver() {
         documentId: String,
         delayedCal: Calendar,
         originalTimeStr: String,
+        originalScheduleDate: String,
         notificationId: Int
     ): Boolean {
 
@@ -459,6 +476,7 @@ class AlarmReceiver : BroadcastReceiver() {
             putExtra("medicine_name", medicineName)
             putExtra("medicine_time", delayedTimeStr)
             putExtra("original_medicine_time", originalTimeStr)
+            putExtra("original_schedule_date", originalScheduleDate)
             putExtra("medicine_type", medicineType)
             putExtra("group_id", groupId)
             putExtra("document_id", documentId)
@@ -481,10 +499,6 @@ class AlarmReceiver : BroadcastReceiver() {
             putExtra("notification_id", notificationId)
         }
 
-        /*
-         * 최초 알람과 동일한 requestCode 사용.
-         * 일정 수정 / 삭제 시 기존 취소 함수와 연결하기 위함.
-         */
         val snoozePendingIntent = PendingIntent.getBroadcast(
             context,
             notificationId,
@@ -499,6 +513,7 @@ class AlarmReceiver : BroadcastReceiver() {
             스누즈 예약 시도
             약 이름: $medicineName
             기존 시간: $originalTimeStr
+            원래 날짜: $originalScheduleDate
             변경 시간: $delayedTimeStr
             notificationId: $notificationId
             예약 시각: ${delayedCal.time}
@@ -714,6 +729,7 @@ class AlarmReceiver : BroadcastReceiver() {
         month: Int,
         day: Int,
         originalTimeStr: String,
+        originalScheduleDate: String,
         notificationId: Int,
         baseId: Int
     ) {
@@ -761,28 +777,28 @@ class AlarmReceiver : BroadcastReceiver() {
             context, ACTION_COMPLETE, baseId + 1,
             medicineName, timeStr, medicineType,
             groupId, documentId, year, month, day,
-            originalTimeStr, notificationId
+            originalTimeStr, originalScheduleDate, notificationId
         )
 
         val snooze10PI = createActionPendingIntent(
             context, ACTION_SNOOZE_10, baseId + 2,
             medicineName, timeStr, medicineType,
             groupId, documentId, year, month, day,
-            originalTimeStr, notificationId
+            originalTimeStr, originalScheduleDate, notificationId
         )
 
         val snooze30PI = createActionPendingIntent(
             context, ACTION_SNOOZE_30, baseId + 3,
             medicineName, timeStr, medicineType,
             groupId, documentId, year, month, day,
-            originalTimeStr, notificationId
+            originalTimeStr, originalScheduleDate, notificationId
         )
 
         val skipPI = createActionPendingIntent(
             context, ACTION_SKIP, baseId + 4,
             medicineName, timeStr, medicineType,
             groupId, documentId, year, month, day,
-            originalTimeStr, notificationId
+            originalTimeStr, originalScheduleDate, notificationId
         )
 
         val customLayout = RemoteViews(
@@ -890,6 +906,7 @@ class AlarmReceiver : BroadcastReceiver() {
         month: Int,
         day: Int,
         originalTimeStr: String,
+        originalScheduleDate: String,
         notificationId: Int
     ): PendingIntent {
 
@@ -903,6 +920,7 @@ class AlarmReceiver : BroadcastReceiver() {
             putExtra("medicine_name", medicineName)
             putExtra("medicine_time", timeStr)
             putExtra("original_medicine_time", originalTimeStr)
+            putExtra("original_schedule_date", originalScheduleDate)
             putExtra("medicine_type", medicineType)
             putExtra("group_id", groupId)
             putExtra("document_id", documentId)
