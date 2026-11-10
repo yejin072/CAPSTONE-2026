@@ -26,6 +26,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
 import kotlinx.coroutines.launch
 import java.util.Calendar
+import android.widget.TextView
 
 class LoginActivity : AppCompatActivity() {
 
@@ -98,16 +99,30 @@ class LoginActivity : AppCompatActivity() {
                 }
 
             } catch (e: GetCredentialException) {
+
+                android.util.Log.e(
+                    "LoginActivity",
+                    "Google 로그인 실패",
+                    e
+                )
+
                 Toast.makeText(
                     this@LoginActivity,
-                    "Google 로그인에 실패했습니다: ${e.localizedMessage}",
+                    "Google 로그인에 실패했습니다. 다시 시도해 주세요.",
                     Toast.LENGTH_LONG
                 ).show()
 
             } catch (e: Exception) {
+
+                android.util.Log.e(
+                    "LoginActivity",
+                    "로그인 중 오류 발생",
+                    e
+                )
+
                 Toast.makeText(
                     this@LoginActivity,
-                    "로그인 중 오류가 발생했습니다: ${e.localizedMessage}",
+                    "로그인 중 문제가 발생했습니다. 잠시 후 다시 시도해 주세요.",
                     Toast.LENGTH_LONG
                 ).show()
             }
@@ -213,15 +228,15 @@ class LoginActivity : AppCompatActivity() {
             textSize = 18f
             setPadding(20.dp(), 12.dp(), 20.dp(), 12.dp())
 
-            setTextColor(Color.parseColor("#222222"))
-            setHintTextColor(Color.parseColor("#AAAAAA"))
+            setTextColor(Color.parseColor("#172B4D"))
+            setHintTextColor(Color.parseColor("#9AA4B2"))
 
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#F5F1E8"))
+                setColor(Color.WHITE)
                 cornerRadius = 16.dp().toFloat()
                 setStroke(
                     1.dp(),
-                    Color.parseColor("#DCE3F2")
+                    Color.parseColor("#263B63")
                 )
             }
         }
@@ -262,6 +277,20 @@ class LoginActivity : AppCompatActivity() {
 
         dialog.setOnShowListener {
 
+            val titleView = dialog.findViewById<TextView>(
+                dialog.context.resources.getIdentifier(
+                    "alertTitle",
+                    "id",
+                    "android"
+                )
+            )
+
+            titleView?.setTextColor(Color.parseColor("#172B4D"))
+
+            dialog.findViewById<TextView>(
+                android.R.id.message
+            )?.setTextColor(Color.parseColor("#333333"))
+
             // 흰색 팝업 배경
             dialog.window?.setBackgroundDrawable(
                 GradientDrawable().apply {
@@ -272,9 +301,8 @@ class LoginActivity : AppCompatActivity() {
 
             // 등록 버튼 디자인 및 클릭 이벤트
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).apply {
-
-                setTextColor(Color.parseColor("#2B4C9B"))
-                textSize = 15f
+                setTextColor(Color.parseColor("#172B4D"))
+                textSize = 16f
                 typeface = Typeface.DEFAULT_BOLD
 
                 setOnClickListener {

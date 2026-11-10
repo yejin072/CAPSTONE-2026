@@ -44,12 +44,11 @@
                     android:gravity="center_vertical"
                     android:padding="20dp">
 
-                    <!-- 프로필 첫 글자 -->
                     <TextView
                         android:id="@+id/tvProfileInitial"
                         android:layout_width="64dp"
                         android:layout_height="64dp"
-                        android:text="?"
+                        android:text="김"
                         android:gravity="center"
                         android:textSize="24sp"
                         android:textStyle="bold"
@@ -62,26 +61,23 @@
                         android:orientation="vertical"
                         android:layout_marginStart="16dp">
 
-                        <!-- 로그인한 사용자 이름 -->
                         <TextView
                             android:id="@+id/tvProfileName"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="사용자"
+                            android:text="김건강"
                             android:textSize="20sp"
                             android:textStyle="bold"
                             android:textColor="#222222" />
 
-                        <!-- 출생 연도 -->
                         <TextView
                             android:id="@+id/tvProfileBirthYear"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="생년 정보 없음"
+                            android:text="1960년생"
                             android:textSize="15sp"
                             android:textColor="#888888"
                             android:layout_marginTop="2dp" />
-
                     </LinearLayout>
                 </LinearLayout>
             </androidx.cardview.widget.CardView>
@@ -246,16 +242,18 @@
         </LinearLayout>
     </ScrollView>
 
-    <!-- 하단 네비게이션 (고정) -->
+    <!-- 하단 네비게이션 -->
     <LinearLayout
+        android:id="@+id/bottomNavigation"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="#FFFFFF"
         android:orientation="horizontal"
         android:weightSum="4"
-        android:paddingTop="16dp"
-        android:paddingBottom="32dp">
+        android:paddingTop="12dp"
+        android:paddingBottom="24dp">
 
+        <!-- 홈 -->
         <LinearLayout
             android:id="@+id/tabHome"
             android:layout_width="0dp"
@@ -263,80 +261,115 @@
             android:layout_weight="1"
             android:orientation="vertical"
             android:gravity="center"
+            android:background="@android:color/transparent"
+            android:foreground="@null"
+            android:stateListAnimator="@null"
             android:clickable="true"
-            android:focusable="true">
+            android:focusable="false">
 
             <ImageView
                 android:layout_width="24dp"
                 android:layout_height="24dp"
                 android:src="@drawable/ic_home"
-                android:contentDescription="홈" />
+                app:tint="#000000"
+                android:contentDescription="홈"
+                android:duplicateParentState="false" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
                 android:text="홈"
-                android:textSize="12sp" />
+                android:textSize="12sp"
+                android:textColor="#000000"
+                android:duplicateParentState="false" />
         </LinearLayout>
 
+        <!-- 일정 -->
         <LinearLayout
             android:id="@+id/tabSchedule"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:orientation="vertical"
-            android:gravity="center">
+            android:gravity="center"
+            android:background="@android:color/transparent"
+            android:foreground="@null"
+            android:stateListAnimator="@null"
+            android:clickable="true"
+            android:focusable="false">
 
             <ImageView
                 android:layout_width="24dp"
                 android:layout_height="24dp"
                 android:src="@drawable/ic_calendar"
-                android:contentDescription="일정" />
+                app:tint="#000000"
+                android:contentDescription="일정"
+                android:duplicateParentState="false" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
                 android:text="일정"
-                android:textSize="12sp" />
+                android:textSize="12sp"
+                android:textColor="#000000"
+                android:duplicateParentState="false" />
         </LinearLayout>
 
+        <!-- 녹음 -->
         <LinearLayout
             android:id="@+id/tabRecord"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:orientation="vertical"
-            android:gravity="center">
+            android:gravity="center"
+            android:background="@android:color/transparent"
+            android:foreground="@null"
+            android:stateListAnimator="@null"
+            android:clickable="true"
+            android:focusable="false">
 
             <ImageView
                 android:layout_width="24dp"
                 android:layout_height="24dp"
                 android:src="@drawable/ic_mic"
-                android:contentDescription="녹음" />
+                app:tint="#000000"
+                android:contentDescription="녹음"
+                android:duplicateParentState="false" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
                 android:text="녹음"
-                android:textSize="12sp" />
+                android:textSize="12sp"
+                android:textColor="#000000"
+                android:duplicateParentState="false" />
         </LinearLayout>
 
+        <!-- 내정보 -->
         <LinearLayout
             android:id="@+id/tabMyInfo"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:orientation="vertical"
-            android:gravity="center">
+            android:gravity="center"
+            android:background="@android:color/transparent"
+            android:foreground="@null"
+            android:stateListAnimator="@null"
+            android:clickable="true"
+            android:focusable="false">
 
             <ImageView
                 android:layout_width="24dp"
                 android:layout_height="24dp"
                 android:src="@drawable/ic_person"
-                android:contentDescription="내정보" />
+                app:tint="#000000"
+                android:contentDescription="내정보"
+                android:duplicateParentState="false" />
 
             <TextView
                 android:layout_width="wrap_content"
@@ -344,7 +377,8 @@
                 android:layout_marginTop="4dp"
                 android:text="내정보"
                 android:textSize="12sp"
-                android:textColor="#2B4C9B" />
+                android:textColor="#000000"
+                android:duplicateParentState="false" />
         </LinearLayout>
 
     </LinearLayout>

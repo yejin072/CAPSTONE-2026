@@ -8,6 +8,7 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.DocumentSnapshot
@@ -38,20 +39,24 @@ class MyInfoActivity : AppCompatActivity() {
         auth = FirebaseAuth.getInstance()
         db = FirebaseFirestore.getInstance()
 
+        // 프로필 뷰 연결
         tvProfileName = findViewById(R.id.tvProfileName)
         tvProfileBirthYear = findViewById(R.id.tvProfileBirthYear)
         tvProfileInitial = findViewById(R.id.tvProfileInitial)
 
+        // 복용률 뷰 연결
         tvMyInfoRate = findViewById(R.id.tvMyInfoRate)
         progressBarMyInfo = findViewById(R.id.progressBarMyInfo)
 
         progressBarMyInfo.max = 100
 
+        // 로그인 여부 확인
         if (auth.currentUser == null) {
             moveToLogin()
             return
         }
 
+        // 복용률 상세보기
         findViewById<LinearLayout>(R.id.btnRateDetail)
             .setOnClickListener {
                 startActivity(
@@ -59,6 +64,7 @@ class MyInfoActivity : AppCompatActivity() {
                 )
             }
 
+        // 알림 설정
         findViewById<LinearLayout>(R.id.btnAlarmSettinginfo)
             .setOnClickListener {
                 startActivity(
@@ -66,28 +72,48 @@ class MyInfoActivity : AppCompatActivity() {
                 )
             }
 
+        // 하단 홈 탭
         findViewById<LinearLayout>(R.id.tabHome)
             .setOnClickListener {
-                startActivity(Intent(this, HomeActivity::class.java))
+                startActivity(
+                    Intent(this, HomeActivity::class.java)
+                )
                 overridePendingTransition(0, 0)
                 finish()
             }
 
+        // 하단 일정 탭
         findViewById<LinearLayout>(R.id.tabSchedule)
             .setOnClickListener {
-                startActivity(Intent(this, ScheduleActivity::class.java))
+                startActivity(
+                    Intent(this, ScheduleActivity::class.java)
+                )
+                overridePendingTransition(0, 0)
+                finish()
             }
 
+        // 하단 AI 상담 녹음 탭
         findViewById<LinearLayout>(R.id.tabRecord)
             .setOnClickListener {
                 startActivity(
                     Intent(this, ConsultationRecordActivity::class.java)
                 )
+                overridePendingTransition(0, 0)
+                finish()
             }
 
+        // 로그아웃
         findViewById<Button>(R.id.btnLogout)
             .setOnClickListener {
+
                 auth.signOut()
+
+                Toast.makeText(
+                    this,
+                    "로그아웃되었습니다.",
+                    Toast.LENGTH_SHORT
+                ).show()
+
                 moveToLogin()
             }
     }
@@ -102,12 +128,20 @@ class MyInfoActivity : AppCompatActivity() {
 
         Log.d("MyInfoDebug", "MyInfoActivity onResume 실행")
 
+        // 사용자 프로필 불러오기
         loadUserProfile()
+
+        // 월간 및 주차별 복용률 계산
         calculateAndApplyRateDynamically()
     }
 
+    // 로그인 화면으로 이동
     private fun moveToLogin() {
-        val intent = Intent(this, LoginActivity::class.java).apply {
+
+        val intent = Intent(
+            this,
+            LoginActivity::class.java
+        ).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or
                     Intent.FLAG_ACTIVITY_CLEAR_TASK
         }
@@ -116,6 +150,7 @@ class MyInfoActivity : AppCompatActivity() {
         finish()
     }
 
+    // 현재 로그인 사용자 확인
     private fun isSameUser(userId: String): Boolean {
         return auth.currentUser?.uid == userId
     }
@@ -127,6 +162,7 @@ class MyInfoActivity : AppCompatActivity() {
         }
     }
 
+    // 문자열 날짜를 Date로 변환
     private fun parseDate(dateString: String): Date? {
         return try {
             dateFormat().parse(dateString)
@@ -136,31 +172,38 @@ class MyInfoActivity : AppCompatActivity() {
         }
     }
 
+    // Date를 문자열로 변환
     private fun formatDate(date: Date): String {
         return dateFormat().format(date)
     }
 
+    // 오늘 날짜
     private fun getTodayString(): String {
         return formatDate(Date())
     }
 
+    // 이번 달 시작일
     private fun getMonthStartString(): String {
         val calendar = Calendar.getInstance()
         calendar.set(Calendar.DAY_OF_MONTH, 1)
         return formatDate(calendar.time)
     }
 
+    // 이번 달 마지막 날
     private fun getMonthEndString(): String {
         val calendar = Calendar.getInstance()
+
         calendar.set(
             Calendar.DAY_OF_MONTH,
             calendar.getActualMaximum(Calendar.DAY_OF_MONTH)
         )
+
         return formatDate(calendar.time)
     }
 
-    // 이번 달의 첫 번째 월요일
+    // 이번 달 첫 번째 월요일
     private fun getFirstMondayString(): String {
+
         val calendar = Calendar.getInstance().apply {
             time = parseDate(getMonthStartString()) ?: Date()
         }
@@ -172,8 +215,9 @@ class MyInfoActivity : AppCompatActivity() {
         return formatDate(calendar.time)
     }
 
-    // 이번 달에 속하는 마지막 일요일
+    // 이번 달 마지막 일요일
     private fun getLastSundayString(): String {
+
         val calendar = Calendar.getInstance().apply {
             time = parseDate(getMonthEndString()) ?: Date()
         }
@@ -199,8 +243,11 @@ class MyInfoActivity : AppCompatActivity() {
             ?.takeIf { it.isNotBlank() }
             ?: "사용자"
 
+        // 우선 Google 계정 이름 표시
         tvProfileName.text = googleName
-        tvProfileInitial.text = googleName.firstOrNull()?.toString() ?: "?"
+        tvProfileInitial.text =
+            googleName.firstOrNull()?.toString() ?: "?"
+
         tvProfileBirthYear.text = "생년 정보 확인 중..."
 
         db.collection("users")
@@ -218,6 +265,7 @@ class MyInfoActivity : AppCompatActivity() {
                 val userName = savedName ?: googleName
 
                 tvProfileName.text = userName
+
                 tvProfileInitial.text =
                     userName.firstOrNull()?.toString() ?: "?"
 
@@ -229,6 +277,11 @@ class MyInfoActivity : AppCompatActivity() {
                     } else {
                         "생년 정보 없음"
                     }
+
+                Log.d(
+                    "MyInfoDebug",
+                    "프로필 조회 성공: $userName / $birthYear"
+                )
             }
             .addOnFailureListener { e ->
 
@@ -236,9 +289,14 @@ class MyInfoActivity : AppCompatActivity() {
                     return@addOnFailureListener
                 }
 
-                Log.e("MyInfoDebug", "프로필 조회 실패", e)
+                Log.e(
+                    "MyInfoDebug",
+                    "프로필 조회 실패",
+                    e
+                )
 
                 tvProfileName.text = googleName
+
                 tvProfileInitial.text =
                     googleName.firstOrNull()?.toString() ?: "?"
 
@@ -247,7 +305,8 @@ class MyInfoActivity : AppCompatActivity() {
     }
 
     // 복약 일정 날짜 계산
-    // 주차 통계 범위인 첫 번째 월요일부터 마지막 일요일까지만 사용
+    // scheduleDates가 있으면 해당 날짜를 사용
+    // 없으면 startDate ~ endDate로 날짜 생성
     private fun getScheduleDates(
         doc: DocumentSnapshot,
         reportStart: String,
@@ -274,7 +333,9 @@ class MyInfoActivity : AppCompatActivity() {
 
             for (dateString in savedDates) {
 
-                if (parseDate(dateString) == null) continue
+                if (parseDate(dateString) == null) {
+                    continue
+                }
 
                 if (
                     dateString >= reportStart &&
@@ -293,8 +354,11 @@ class MyInfoActivity : AppCompatActivity() {
             val endString = doc.getString("endDate")
                 ?: startString
 
-            val startDate = parseDate(startString) ?: return emptyList()
-            val endDate = parseDate(endString) ?: return emptyList()
+            val startDate = parseDate(startString)
+                ?: return emptyList()
+
+            val endDate = parseDate(endString)
+                ?: return emptyList()
 
             val startCalendar = Calendar.getInstance().apply {
                 time = startDate
@@ -304,11 +368,11 @@ class MyInfoActivity : AppCompatActivity() {
                 time = endDate
             }
 
-            val reportStartDate =
-                parseDate(reportStart) ?: return emptyList()
+            val reportStartDate = parseDate(reportStart)
+                ?: return emptyList()
 
-            val effectiveEndDate =
-                parseDate(effectiveEnd) ?: return emptyList()
+            val effectiveEndDate = parseDate(effectiveEnd)
+                ?: return emptyList()
 
             if (startCalendar.time.before(reportStartDate)) {
                 startCalendar.time = reportStartDate
@@ -335,16 +399,16 @@ class MyInfoActivity : AppCompatActivity() {
 
     // 주차별 날짜 범위 생성
     // week1: 첫 번째 월요일 ~ 일요일
-    // week2: 다음 월요일 ~ 일요일 ...
+    // week2: 다음 월요일 ~ 일요일
     private fun generateMonthlyWeeks(): List<Pair<String, String>> {
 
         val result = mutableListOf<Pair<String, String>>()
 
-        val firstMonday =
-            parseDate(getFirstMondayString()) ?: return result
+        val firstMonday = parseDate(getFirstMondayString())
+            ?: return result
 
-        val lastSunday =
-            parseDate(getLastSundayString()) ?: return result
+        val lastSunday = parseDate(getLastSundayString())
+            ?: return result
 
         val calendar = Calendar.getInstance().apply {
             time = firstMonday
@@ -374,7 +438,7 @@ class MyInfoActivity : AppCompatActivity() {
         return result
     }
 
-    // 복용 상태 확인
+    // 복용 완료 상태 확인
     private fun isTakenStatus(status: String): Boolean {
 
         if (status.isBlank()) return false
@@ -390,7 +454,7 @@ class MyInfoActivity : AppCompatActivity() {
                 status.contains("성공", true)
     }
 
-    // 기존 RateDetailActivity와 동일한 상태 필드 사용
+    // 특정 알람 시간의 복용 상태 확인
     private fun isAlarmTaken(
         doc: DocumentSnapshot,
         alarmTime: String
@@ -407,6 +471,7 @@ class MyInfoActivity : AppCompatActivity() {
             return true
         }
 
+        // 개별 알람 상태가 없으면 전체 상태 확인
         val generalStatus = doc.getString("status") ?: ""
 
         return isTakenStatus(generalStatus)
@@ -422,20 +487,23 @@ class MyInfoActivity : AppCompatActivity() {
 
         val userId = currentUser.uid
 
+        // 초기 화면
         tvMyInfoRate.text = "0"
         progressBarMyInfo.progress = 0
 
+        // 통계 기간
         val reportStart = getFirstMondayString()
         val reportEnd = getLastSundayString()
         val today = getTodayString()
 
         val weeks = generateMonthlyWeeks()
 
-        // 주차별 통계는 일정이 없어도 항상 0으로 초기화
+        // 주차별 통계 초기화
         val weeklyScheduled = mutableMapOf<Int, Int>()
         val weeklyTaken = mutableMapOf<Int, Int>()
 
         for (weekIndex in weeks.indices) {
+
             weeklyScheduled[weekIndex + 1] = 0
             weeklyTaken[weekIndex + 1] = 0
         }
@@ -451,6 +519,7 @@ class MyInfoActivity : AppCompatActivity() {
             "생성된 주차 개수: ${weeks.size}"
         )
 
+        // 현재 로그인 사용자의 복약 일정만 조회
         db.collection("medicationsSchedules")
             .whereEqualTo("userId", userId)
             .get()
@@ -484,11 +553,13 @@ class MyInfoActivity : AppCompatActivity() {
                         continue
                     }
 
+                    // 알람 시간 목록
                     val alarms = (doc.get("alarms") as? List<*>)
                         ?.mapNotNull { it as? String }
                         ?.filter { it.isNotBlank() }
                         ?: emptyList()
 
+                    // 복약 일정 날짜
                     val dates = getScheduleDates(
                         doc = doc,
                         reportStart = reportStart,
@@ -500,9 +571,10 @@ class MyInfoActivity : AppCompatActivity() {
                         continue
                     }
 
+                    // 날짜별 복용 예정 및 완료 횟수 계산
                     for (dateString in dates) {
 
-                        // 해당 날짜가 속하는 주차 찾기
+                        // 해당 날짜가 속하는 주차 확인
                         val weekNumber = weeks.indexOfFirst { week ->
 
                             dateString >= week.first &&
@@ -516,6 +588,7 @@ class MyInfoActivity : AppCompatActivity() {
 
                         if (alarms.isNotEmpty()) {
 
+                            // 알람이 있는 일정
                             for (alarmTime in alarms) {
 
                                 monthlyScheduled++
@@ -539,6 +612,7 @@ class MyInfoActivity : AppCompatActivity() {
 
                         } else {
 
+                            // 알람이 없는 일정
                             monthlyScheduled++
 
                             weeklyScheduled[weekNumber] =
@@ -557,17 +631,19 @@ class MyInfoActivity : AppCompatActivity() {
                     }
                 }
 
-                // 월간 복용률
+                // 월간 복용률 계산
                 val monthlyRate = if (monthlyScheduled > 0) {
+
                     Math.round(
                         monthlyTaken.toDouble() /
                                 monthlyScheduled.toDouble() * 100.0
                     ).toInt().coerceIn(0, 100)
+
                 } else {
                     0
                 }
 
-                // week1 ~ week4 등 모든 주차를 빠짐없이 저장
+                // 주차별 통계 생성
                 val weeklyStats = mutableMapOf<String, Any>()
 
                 for (index in weeks.indices) {
@@ -581,10 +657,12 @@ class MyInfoActivity : AppCompatActivity() {
                         weeklyTaken[weekNumber] ?: 0
 
                     val weeklyRate = if (scheduled > 0) {
+
                         Math.round(
                             taken.toDouble() /
                                     scheduled.toDouble() * 100.0
                         ).toInt().coerceIn(0, 100)
+
                     } else {
                         0
                     }
@@ -612,6 +690,7 @@ class MyInfoActivity : AppCompatActivity() {
                     return@addOnSuccessListener
                 }
 
+                // 화면에 월간 복용률 반영
                 tvMyInfoRate.text = monthlyRate.toString()
                 progressBarMyInfo.progress = monthlyRate
 
@@ -622,6 +701,7 @@ class MyInfoActivity : AppCompatActivity() {
                             "월간 복용률: $monthlyRate%"
                 )
 
+                // Firestore 저장 데이터
                 val rateData = hashMapOf<String, Any>(
                     "userId" to userId,
                     "monthlyScheduled" to monthlyScheduled,
@@ -636,9 +716,13 @@ class MyInfoActivity : AppCompatActivity() {
                     "medicationrates 저장 요청: $rateData"
                 )
 
+                // 사용자 UID를 문서 ID로 사용
                 db.collection("medicationrates")
                     .document(userId)
-                    .set(rateData, SetOptions.merge())
+                    .set(
+                        rateData,
+                        SetOptions.merge()
+                    )
                     .addOnSuccessListener {
 
                         Log.d(
