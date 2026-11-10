@@ -32,7 +32,8 @@ data class ScheduleItemWithId(
     val type: String,
     val dateString: String,
     val dailyStatuses: Map<String, String> = emptyMap(),
-    val legacyStatuses: Map<String, String> = emptyMap()
+    val legacyStatuses: Map<String, String> = emptyMap(),
+    val deletedAlarmTimes: Set<String> = emptySet()
 )
 
 class ScheduleActivity : AppCompatActivity() {
@@ -227,6 +228,26 @@ class ScheduleActivity : AppCompatActivity() {
         return result
     }
 
+    private fun getDeletedAlarmTimes(
+        documentData: Map<String, Any>,
+        date: String
+    ): Set<String> {
+
+        val deletedAlarms =
+            documentData["deletedAlarms"] as? Map<*, *>
+                ?: return emptySet()
+
+        val deletedTimes =
+            deletedAlarms[date] as? List<*>
+                ?: return emptySet()
+
+        return deletedTimes
+            .mapNotNull { it as? String }
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .toSet()
+    }
+
     private fun getLegacyStatuses(
         documentData: Map<String, Any>
     ): Map<String, String> {
@@ -248,7 +269,13 @@ class ScheduleActivity : AppCompatActivity() {
         alarmTime: String
     ): String {
 
-        return schedule.dailyStatuses[alarmTime]
+        val dailyStatus = schedule.dailyStatuses.entries
+            .firstOrNull {
+                it.key.trim() == alarmTime.trim()
+            }
+            ?.value
+
+        return dailyStatus
             ?.trim()
             ?.uppercase(Locale.ROOT)
             ?: schedule.legacyStatuses[makeStatusKey(alarmTime)]
@@ -290,7 +317,7 @@ class ScheduleActivity : AppCompatActivity() {
         }
     }
 
-    // Firebase에서 일정 불러오기
+    // Firestore에서 일정 불러오기
     private fun loadSchedulesFromFirestore() {
 
         val currentUser = auth.currentUser
@@ -460,13 +487,6 @@ class ScheduleActivity : AppCompatActivity() {
             val month = parts[1].toInt()
             val day = parts[2].toInt()
 
-            val dailyStatuses = getDailyStatuses(
-                documentData,
-                dateStr
-            )
-
-            val legacyStatuses = getLegacyStatuses(documentData)
-
             allSchedules.add(
                 ScheduleItemWithId(
                     documentId = docId,
@@ -477,8 +497,15 @@ class ScheduleActivity : AppCompatActivity() {
                     time = time,
                     type = type,
                     dateString = dateStr,
-                    dailyStatuses = dailyStatuses,
-                    legacyStatuses = legacyStatuses
+                    dailyStatuses = getDailyStatuses(
+                        documentData,
+                        dateStr
+                    ),
+                    legacyStatuses = getLegacyStatuses(documentData),
+                    deletedAlarmTimes = getDeletedAlarmTimes(
+                        documentData,
+                        dateStr
+                    )
                 )
             )
 
@@ -559,13 +586,6 @@ class ScheduleActivity : AppCompatActivity() {
                     day
                 )
 
-                val dailyStatuses = getDailyStatuses(
-                    documentData,
-                    dateString
-                )
-
-                val legacyStatuses = getLegacyStatuses(documentData)
-
                 allSchedules.add(
                     ScheduleItemWithId(
                         documentId = docId,
@@ -576,8 +596,15 @@ class ScheduleActivity : AppCompatActivity() {
                         time = time,
                         type = type,
                         dateString = dateString,
-                        dailyStatuses = dailyStatuses,
-                        legacyStatuses = legacyStatuses
+                        dailyStatuses = getDailyStatuses(
+                            documentData,
+                            dateString
+                        ),
+                        legacyStatuses = getLegacyStatuses(documentData),
+                        deletedAlarmTimes = getDeletedAlarmTimes(
+                            documentData,
+                            dateString
+                        )
                     )
                 )
 
@@ -819,7 +846,6 @@ class ScheduleActivity : AppCompatActivity() {
     }
 
     // 화면에 표시할 알람 시간
-    // DELETED 상태인 알람은 표시하지 않음
     private fun getVisibleAlarmTimes(
         schedule: ScheduleItemWithId
     ): List<String> {
@@ -830,6 +856,10 @@ class ScheduleActivity : AppCompatActivity() {
         ) {
             return emptyList()
         }
+
+        val deletedTimes = schedule.deletedAlarmTimes
+            .map { it.trim() }
+            .toSet()
 
         val originalAlarmTimes =
             if (schedule.time == "시간 미정") {
@@ -843,8 +873,11 @@ class ScheduleActivity : AppCompatActivity() {
 
         val visibleTimes = mutableSetOf<String>()
 
-        // 기존 alarms 배열에 저장된 알람
         originalAlarmTimes.forEach { alarmTime ->
+
+            if (alarmTime.trim() in deletedTimes) {
+                return@forEach
+            }
 
             val status = getScheduleAlarmStatus(
                 schedule,
@@ -864,8 +897,16 @@ class ScheduleActivity : AppCompatActivity() {
             )
         }
 
-        // dailyStatus에 새로 저장된 알람 반영
         schedule.dailyStatuses.forEach { (alarmTime, statusValue) ->
+
+            val normalizedTime = alarmTime.trim()
+
+            if (normalizedTime in deletedTimes) {
+                visibleTimes.removeAll {
+                    it.trim() == normalizedTime
+                }
+                return@forEach
+            }
 
             val status = statusValue.trim().uppercase(Locale.ROOT)
 
@@ -874,16 +915,22 @@ class ScheduleActivity : AppCompatActivity() {
                 "EXPECTED",
                 "COMPLETED",
                 "SKIPPED" -> {
-                    visibleTimes.add(alarmTime)
+                    visibleTimes.add(normalizedTime)
                 }
 
                 "DELAYED",
                 "DELAYED_10",
                 "DELAYED_30",
                 "DELETED" -> {
-                    visibleTimes.remove(alarmTime)
+                    visibleTimes.removeAll {
+                        it.trim() == normalizedTime
+                    }
                 }
             }
+        }
+
+        visibleTimes.removeAll {
+            it.trim() in deletedTimes
         }
 
         return visibleTimes.sortedWith(
@@ -1079,8 +1126,96 @@ class ScheduleActivity : AppCompatActivity() {
         dialog.show()
     }
 
+    // 날짜별 데이터에서 특정 시간만 제거
+    private fun removeAlarmFromDateMap(
+        existingData: Any?,
+        date: String,
+        time: String
+    ): MutableMap<String, Any> {
+
+        val result = mutableMapOf<String, Any>()
+
+        val existingDates = existingData as? Map<*, *>
+            ?: return result
+
+        existingDates.forEach { (dateKey, dateValue) ->
+
+            val dateString = dateKey as? String
+                ?: return@forEach
+
+            val existingTimes = dateValue as? Map<*, *>
+                ?: return@forEach
+
+            val copiedTimes = mutableMapOf<String, Any>()
+
+            existingTimes.forEach { (timeKey, value) ->
+
+                val timeString = timeKey as? String
+                    ?: return@forEach
+
+                if (
+                    dateString == date &&
+                    timeString.trim() == time.trim()
+                ) {
+                    return@forEach
+                }
+
+                if (value != null) {
+                    copiedTimes[timeString] = value
+                }
+            }
+
+            if (copiedTimes.isNotEmpty()) {
+                result[dateString] = copiedTimes
+            }
+        }
+
+        return result
+    }
+
+    // 특정 날짜에 삭제된 알람 시간 기록
+    private fun buildDeletedAlarmsMap(
+        existingData: Any?,
+        date: String,
+        time: String
+    ): MutableMap<String, Any> {
+
+        val result = mutableMapOf<String, Any>()
+
+        val existingDates = existingData as? Map<*, *>
+
+        existingDates?.forEach { (dateKey, dateValue) ->
+
+            val dateString = dateKey as? String
+                ?: return@forEach
+
+            val existingTimes = dateValue as? List<*>
+                ?: return@forEach
+
+            val copiedTimes = existingTimes
+                .mapNotNull { it as? String }
+                .map { it.trim() }
+                .filter { it.isNotBlank() }
+                .distinct()
+                .toMutableList()
+
+            result[dateString] = copiedTimes
+        }
+
+        val deletedTimes =
+            (result[date] as? MutableList<String>)
+                ?: mutableListOf()
+
+        if (deletedTimes.none { it.trim() == time.trim() }) {
+            deletedTimes.add(time.trim())
+        }
+
+        result[date] = deletedTimes
+
+        return result
+    }
+
     // 특정 날짜의 특정 알람만 삭제
-    // alarms 배열은 수정하지 않고 DELETED 상태로 저장
     private fun deleteSpecificAlarm(
         documentId: String,
         targetAlarmTime: String,
@@ -1109,6 +1244,7 @@ class ScheduleActivity : AppCompatActivity() {
                 }
 
                 if (!document.exists()) {
+
                     Toast.makeText(
                         this,
                         "삭제할 일정을 찾을 수 없습니다.",
@@ -1120,6 +1256,7 @@ class ScheduleActivity : AppCompatActivity() {
                 }
 
                 if (document.getString("userId") != userId) {
+
                     Toast.makeText(
                         this,
                         "해당 일정을 삭제할 권한이 없습니다.",
@@ -1133,6 +1270,7 @@ class ScheduleActivity : AppCompatActivity() {
                     document.getString("type") ?: "hospital"
 
                 if (type != "medicine" && type != "복약") {
+
                     Toast.makeText(
                         this,
                         "복약 알람만 개별 삭제할 수 있습니다.",
@@ -1142,10 +1280,25 @@ class ScheduleActivity : AppCompatActivity() {
                     return@ownerCheck
                 }
 
-                // 기존 dailyStatus를 유지하면서
-                // 선택한 날짜와 시간만 DELETED로 변경
-                val updatedDailyStatus = buildDailyStatusWithDeletedAlarm(
-                    existingData = document.get("dailyStatus"),
+                val documentData = document.data ?: emptyMap()
+
+                // 해당 날짜의 dailyStatus에서 시간 제거
+                val updatedDailyStatus = removeAlarmFromDateMap(
+                    existingData = documentData["dailyStatus"],
+                    date = targetDate,
+                    time = targetAlarmTime
+                )
+
+                // 해당 날짜의 dailyAlarmOverrides에서 시간 제거
+                val updatedOverrides = removeAlarmFromDateMap(
+                    existingData = documentData["dailyAlarmOverrides"],
+                    date = targetDate,
+                    time = targetAlarmTime
+                )
+
+                // 해당 날짜의 삭제 기록 생성
+                val updatedDeletedAlarms = buildDeletedAlarmsMap(
+                    existingData = documentData["deletedAlarms"],
                     date = targetDate,
                     time = targetAlarmTime
                 )
@@ -1155,10 +1308,13 @@ class ScheduleActivity : AppCompatActivity() {
                     return@ownerCheck
                 }
 
-                docRef.update(
-                    "dailyStatus",
-                    updatedDailyStatus
+                val updates = hashMapOf<String, Any>(
+                    "dailyStatus" to updatedDailyStatus,
+                    "dailyAlarmOverrides" to updatedOverrides,
+                    "deletedAlarms" to updatedDeletedAlarms
                 )
+
+                docRef.update(updates)
                     .addOnSuccessListener {
 
                         if (!isSameUser(userId)) {
@@ -1166,7 +1322,7 @@ class ScheduleActivity : AppCompatActivity() {
                             return@addOnSuccessListener
                         }
 
-                        // 선택한 날짜의 해당 시간 알람만 취소
+                        // 선택한 날짜와 시간의 Android 알람만 취소
                         ScheduleAddActivity.cancelMedicationAlarms(
                             this,
                             documentId,
@@ -1219,51 +1375,6 @@ class ScheduleActivity : AppCompatActivity() {
             }
     }
 
-    // 기존 dailyStatus를 보존하면서 특정 시간에 DELETED 저장
-    private fun buildDailyStatusWithDeletedAlarm(
-        existingData: Any?,
-        date: String,
-        time: String
-    ): MutableMap<String, Any> {
-
-        val result = mutableMapOf<String, Any>()
-
-        val existingDates = existingData as? Map<*, *>
-
-        existingDates?.forEach { (dateKey, dateValue) ->
-
-            val dateString = dateKey as? String
-                ?: return@forEach
-
-            val existingTimes = dateValue as? Map<*, *>
-                ?: return@forEach
-
-            val copiedTimes = mutableMapOf<String, Any>()
-
-            existingTimes.forEach { (timeKey, statusValue) ->
-
-                val timeString = timeKey as? String
-                    ?: return@forEach
-
-                val statusString = statusValue as? String
-                    ?: return@forEach
-
-                copiedTimes[timeString] = statusString
-            }
-
-            result[dateString] = copiedTimes
-        }
-
-        val targetTimes =
-            (result[date] as? MutableMap<String, Any>)
-                ?: mutableMapOf()
-
-        targetTimes[time] = "DELETED"
-        result[date] = targetTimes
-
-        return result
-    }
-
     // 전체 일정 삭제
     private fun deleteEntireSchedule(documentId: String) {
 
@@ -1289,6 +1400,7 @@ class ScheduleActivity : AppCompatActivity() {
                 }
 
                 if (!document.exists()) {
+
                     Toast.makeText(
                         this,
                         "삭제할 일정을 찾을 수 없습니다.",
@@ -1300,6 +1412,7 @@ class ScheduleActivity : AppCompatActivity() {
                 }
 
                 if (document.getString("userId") != userId) {
+
                     Toast.makeText(
                         this,
                         "해당 일정을 삭제할 권한이 없습니다.",
