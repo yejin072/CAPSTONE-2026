@@ -35,6 +35,7 @@ class MyInfoActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_my_info)
+        enableDoubleBackToExit()
 
         auth = FirebaseAuth.getInstance()
         db = FirebaseFirestore.getInstance()
@@ -91,6 +92,7 @@ class MyInfoActivity : AppCompatActivity() {
                 overridePendingTransition(0, 0)
                 finish()
             }
+
 
         // 하단 AI 상담 녹음 탭
         findViewById<LinearLayout>(R.id.tabRecord)

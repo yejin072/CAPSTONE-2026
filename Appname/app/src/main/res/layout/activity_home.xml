@@ -298,7 +298,7 @@
         android:orientation="horizontal"
         android:weightSum="4"
         android:paddingTop="12dp"
-        android:paddingBottom="24dp">
+        android:paddingBottom="15dp">
 
         <!-- 홈 -->
         <LinearLayout
@@ -318,9 +318,8 @@
                 android:layout_width="24dp"
                 android:layout_height="24dp"
                 android:src="@drawable/ic_home"
-                app:tint="#000000"
-                android:contentDescription="홈"
-                android:duplicateParentState="false" />
+                android:tint="#2B4C9B"
+                android:contentDescription="홈" />
 
             <TextView
                 android:layout_width="wrap_content"
@@ -328,8 +327,7 @@
                 android:layout_marginTop="4dp"
                 android:text="홈"
                 android:textSize="12sp"
-                android:textColor="#000000"
-                android:duplicateParentState="false" />
+                android:textColor="#2B4C9B" />
         </LinearLayout>
 
         <!-- 일정 -->

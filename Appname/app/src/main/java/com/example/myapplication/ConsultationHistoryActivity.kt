@@ -9,6 +9,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
+import org.json.JSONObject
 
 class ConsultationHistoryActivity : AppCompatActivity() {
 
@@ -27,13 +28,9 @@ class ConsultationHistoryActivity : AppCompatActivity() {
         historyAdapter = ConsultationHistoryAdapter(
             historyList,
             onItemClick = { item ->
-                // 🎯 상세 화면으로 이동할 때 실제 요약 내용(summary)도 함께 전달
-                val intent = Intent(this, ConsultationDetailActivity::class.java).apply {
+                // 처음 생성한 진료 요약과 같은 결과 화면에서 Firestore 데이터를 다시 불러옴
+                val intent = Intent(this, SummaryResultActivity::class.java).apply {
                     putExtra("documentId", item.documentId)
-                    putExtra("date", item.date)
-                    putExtra("title", item.title)
-                    putExtra("summary", item.summary) // 👈 요약 본문 전달
-                    putExtra("tag", item.tag)
                 }
                 startActivity(intent)
             },
@@ -64,9 +61,36 @@ class ConsultationHistoryActivity : AppCompatActivity() {
                 for (document in result) {
                     val docId = document.id
                     val date = document.getString("visitDate") ?: ""
-                    val title = document.getString("title") ?: "진료 상담"
+                    val savedAnalysis = document.getString("analysisJson")
+                        ?.let { runCatching { JSONObject(it) }.getOrNull() }
+                    val symptomNames = mutableListOf<String>()
+                    val symptomArray = savedAnalysis?.optJSONArray("symptoms")
+                    if (symptomArray != null) {
+                        for (index in 0 until symptomArray.length()) {
+                            val symptom = symptomArray.optJSONObject(index) ?: continue
+                            val name = symptom.optString("name", "").trim()
+                            if (name.isNotBlank()) symptomNames.add(name)
+                        }
+                    }
+                    val title = if (savedAnalysis != null) {
+                        symptomNames.joinToString(" · ").ifBlank { "진료 상담" }
+                    } else {
+                        document.getString("title") ?: "진료 상담"
+                    }
                     val summary = document.getString("summary") ?: "" // 👈 Firestore에서 summary 가져오기
-                    val tag = document.getString("recommendation") ?: ""
+                    val tag = if (savedAnalysis != null) {
+                        val instructionArray = savedAnalysis.optJSONArray("doctor_instructions")
+                        val instructions = mutableListOf<String>()
+                        if (instructionArray != null) {
+                            for (index in 0 until instructionArray.length()) {
+                                val instruction = instructionArray.optString(index, "").trim()
+                                if (instruction.isNotBlank()) instructions.add(instruction)
+                            }
+                        }
+                        instructions.joinToString(" · ")
+                    } else {
+                        document.getString("recommendation") ?: ""
+                    }
 
                     historyList.add(
                         ConsultationHistory(

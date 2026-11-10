@@ -135,20 +135,24 @@ class SummaryLoadingActivity : AppCompatActivity() {
         val appointmentTitle =
             followUp?.optString("appointment_title", "") ?: ""
 
-        val diagnosisArray = analysis.optJSONArray("diagnosis")
-
-        val diagnosisName = if (
-            diagnosisArray != null && diagnosisArray.length() > 0
-        ) {
-            diagnosisArray.optString(0)
-        } else {
-            ""
+        val symptomArray = analysis.optJSONArray("symptoms")
+        val symptomNames = mutableListOf<String>()
+        if (symptomArray != null) {
+            for (index in 0 until symptomArray.length()) {
+                val symptom = symptomArray.optJSONObject(index) ?: continue
+                val name = symptom.optString("name", "").trim()
+                if (name.isNotBlank()) symptomNames.add(name)
+            }
         }
+        val title = symptomNames.joinToString(" · ").ifBlank { "진료 상담 기록" }
 
-        val title = if (diagnosisName.isNotBlank()) {
-            "$diagnosisName 진료"
-        } else {
-            "외래 진료 및 상담"
+        val instructionArray = analysis.optJSONArray("doctor_instructions")
+        val instructions = mutableListOf<String>()
+        if (instructionArray != null) {
+            for (index in 0 until instructionArray.length()) {
+                val instruction = instructionArray.optString(index, "").trim()
+                if (instruction.isNotBlank()) instructions.add(instruction)
+            }
         }
 
         val summary = analysis.optString("summary", "")
@@ -161,9 +165,7 @@ class SummaryLoadingActivity : AppCompatActivity() {
             ).format(Date(sentAt)),
             "title" to title,
             "summary" to summary,
-            "recommendation" to (
-                followUp?.optString("raw_expression", "") ?: ""
-            ),
+            "recommendation" to instructions.joinToString(" · "),
             "followUpDate" to followUpDate,
             "appointmentTitle" to appointmentTitle,
             "transcript" to transcript,

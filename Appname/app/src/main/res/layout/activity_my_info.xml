@@ -251,7 +251,7 @@
         android:orientation="horizontal"
         android:weightSum="4"
         android:paddingTop="12dp"
-        android:paddingBottom="24dp">
+        android:paddingBottom="15dp">
 
         <!-- 홈 -->
         <LinearLayout
@@ -367,9 +367,8 @@
                 android:layout_width="24dp"
                 android:layout_height="24dp"
                 android:src="@drawable/ic_person"
-                app:tint="#000000"
-                android:contentDescription="내정보"
-                android:duplicateParentState="false" />
+                android:tint="#2B4C9B"
+                android:contentDescription="내정보" />
 
             <TextView
                 android:layout_width="wrap_content"

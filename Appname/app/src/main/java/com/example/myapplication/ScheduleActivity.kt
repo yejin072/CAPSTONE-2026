@@ -1,4 +1,3 @@
-
 package com.example.myapplication
 
 import android.content.Intent
@@ -54,6 +53,7 @@ class ScheduleActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_schedule)
+        enableDoubleBackToExit()
 
         auth = FirebaseAuth.getInstance()
 
@@ -122,26 +122,20 @@ class ScheduleActivity : AppCompatActivity() {
 
             // 홈 탭
             findViewById<LinearLayout>(R.id.tabHome).setOnClickListener {
-                startActivity(
-                    Intent(this, HomeActivity::class.java)
-                )
+                startActivity(Intent(this, HomeActivity::class.java))
                 overridePendingTransition(0, 0)
                 finish()
             }
 
             // 녹음 탭
             findViewById<LinearLayout>(R.id.tabRecord).setOnClickListener {
-                startActivity(
-                    Intent(this, ConsultationRecordActivity::class.java)
-                )
+                startActivity(Intent(this, ConsultationRecordActivity::class.java))
                 overridePendingTransition(0, 0)
             }
 
             // 내 정보 탭
             findViewById<LinearLayout>(R.id.tabMyInfo).setOnClickListener {
-                startActivity(
-                    Intent(this, MyInfoActivity::class.java)
-                )
+                startActivity(Intent(this, MyInfoActivity::class.java))
                 overridePendingTransition(0, 0)
             }
 

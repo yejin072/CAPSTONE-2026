@@ -34,6 +34,7 @@ class HomeActivity : AppCompatActivity() {
         enableEdgeToEdge()
         setContentView(R.layout.activity_home)
         enableDoubleBackToExit()
+
         // 하단 네비게이션 색상 및 클릭 효과 고정
         setBottomNavigationStyle()
 
