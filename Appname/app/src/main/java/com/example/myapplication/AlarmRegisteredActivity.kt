@@ -7,6 +7,8 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import com.google.gson.Gson
+import com.google.gson.reflect.TypeToken
 
 class AlarmRegisteredActivity : AppCompatActivity() {
 
@@ -14,11 +16,11 @@ class AlarmRegisteredActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_alarm_registered)
 
-        // 임시 테스트 데이터 (나중에 실제 등록된 약 정보로 교체)
-        val medicineList = listOf(
-            Medicine(name = "클로드페니라민", frequency = 1, days = 7),
-            Medicine(name = "아세트아미노펜", frequency = 1, days = 7)
-        )
+        val medicineType = object : TypeToken<List<Medicine>>() {}.type
+        val medicineList: List<Medicine> = Gson().fromJson(
+            intent.getStringExtra(AlarmSettingActivity.EXTRA_MEDICINES_JSON),
+            medicineType
+        ) ?: emptyList()
 
         val container = findViewById<LinearLayout>(R.id.registeredMedicineContainer)
         for (medicine in medicineList) {

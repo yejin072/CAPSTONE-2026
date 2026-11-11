@@ -8,7 +8,8 @@ import androidx.recyclerview.widget.RecyclerView
 
 class MedicineAdapter(
     private val medicineList: MutableList<Medicine>,
-    private val onItemClick: (Int, Medicine) -> Unit
+    private val onItemClick: (Int, Medicine) -> Unit,
+    private val onDeleteClick: (Int) -> Unit
 ) : RecyclerView.Adapter<MedicineAdapter.MedicineViewHolder>() {
 
     class MedicineViewHolder(view: View) : RecyclerView.ViewHolder(view) {
@@ -46,6 +47,15 @@ class MedicineAdapter(
             val adapterPosition = holder.bindingAdapterPosition
             if (adapterPosition != RecyclerView.NO_POSITION) {
                 onItemClick(adapterPosition, medicine)
+            }
+        }
+        holder.itemView.setOnLongClickListener {
+            val adapterPosition = holder.bindingAdapterPosition
+            if (adapterPosition != RecyclerView.NO_POSITION) {
+                onDeleteClick(adapterPosition)
+                true
+            } else {
+                false
             }
         }
     }

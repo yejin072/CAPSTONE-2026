@@ -249,7 +249,9 @@ class MedicineDetailActivity : AppCompatActivity() {
     private fun returnEditedMedicine() {
         val result = Intent().apply {
             putExtra(EXTRA_MEDICINE_POSITION, intent.getIntExtra(EXTRA_MEDICINE_POSITION, -1))
+            putExtra(EXTRA_MEDICINE_CODE, intent.getStringExtra(EXTRA_MEDICINE_CODE).orEmpty())
             putExtra(EXTRA_MEDICINE_NAME, inputMedicineName.text.toString())
+            putExtra(EXTRA_DOSAGE, intent.getStringExtra(EXTRA_DOSAGE).orEmpty())
             putExtra(EXTRA_FREQUENCY, timeList.size)
             putExtra(EXTRA_START_DATE, startDateText.text.toString())
             putExtra(EXTRA_END_DATE, endDateText.text.toString())
