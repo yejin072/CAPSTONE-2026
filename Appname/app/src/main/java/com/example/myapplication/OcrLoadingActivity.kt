@@ -52,7 +52,7 @@ class OcrLoadingActivity : AppCompatActivity() {
             try {
                 val response = withContext(Dispatchers.IO) {
                     val originalUploadFile = copyUriToCache(uri)
-                    val optimizedUploadFile = createOcrUploadImage(uri)
+                    val optimizedUploadFile = createOcrUploadImage(originalUploadFile)
                     val uploadFile = optimizedUploadFile ?: originalUploadFile
                     val mimeType = if (optimizedUploadFile != null) {
                         "image/jpeg"
@@ -77,13 +77,15 @@ class OcrLoadingActivity : AppCompatActivity() {
                     val json = response.body()?.string()
                         ?: throw Exception("서버 응답이 비어 있습니다.")
                     val result = Gson().fromJson(json, MedicineOcrResponse::class.java)
+                        ?: throw IllegalStateException("OCR 응답 형식이 올바르지 않습니다.")
+                    val medicines = result.medicines.orEmpty()
 
-                    if (result.medicines.isEmpty()) {
+                    if (medicines.isEmpty()) {
                         throw Exception("인식된 약품이 없습니다.")
                     }
 
                     startActivity(Intent(this@OcrLoadingActivity, OcrResultActivity::class.java).apply {
-                        putExtra("medicinesJson", Gson().toJson(result.medicines))
+                        putExtra("medicinesJson", Gson().toJson(medicines))
                     })
                     finish()
                 } else {
@@ -117,15 +119,13 @@ class OcrLoadingActivity : AppCompatActivity() {
     }
 
     /** Creates the 1600px/JPEG 90 OCR-only upload image without enlarging small images. */
-    private fun createOcrUploadImage(uri: Uri): File? {
+    private fun createOcrUploadImage(sourceFile: File): File? {
         return try {
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            contentResolver.openInputStream(uri)?.use { input ->
-                BitmapFactory.decodeStream(input, null, bounds)
-            } ?: return null
+            BitmapFactory.decodeFile(sourceFile.absolutePath, bounds)
 
             if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
-                Log.w(TAG, "Unsupported or invalid image: $uri")
+                Log.w(TAG, "Unsupported or invalid image: ${sourceFile.name}")
                 return null
             }
 
@@ -133,14 +133,13 @@ class OcrLoadingActivity : AppCompatActivity() {
                 inSampleSize = calculateInSampleSize(bounds.outWidth, bounds.outHeight)
                 inPreferredConfig = Bitmap.Config.ARGB_8888
             }
-            val decoded = contentResolver.openInputStream(uri)?.use { input ->
-                BitmapFactory.decodeStream(input, null, decodeOptions)
-            } ?: return null
+            val decoded = BitmapFactory.decodeFile(sourceFile.absolutePath, decodeOptions)
+                ?: return null
 
             var oriented: Bitmap? = null
             var scaled: Bitmap? = null
             try {
-            val orientedBitmap = applyExifOrientation(decoded, readExifOrientation(uri))
+            val orientedBitmap = applyExifOrientation(decoded, readExifOrientation(sourceFile))
             oriented = orientedBitmap
             val longEdge = max(orientedBitmap.width, orientedBitmap.height)
             val ocrBitmap = if (longEdge > OCR_MAX_LONG_EDGE) {
@@ -190,13 +189,11 @@ class OcrLoadingActivity : AppCompatActivity() {
         return sample
     }
 
-    private fun readExifOrientation(uri: Uri): Int = try {
-        contentResolver.openInputStream(uri)?.use { input ->
-            ExifInterface(input).getAttributeInt(
-                ExifInterface.TAG_ORIENTATION,
-                ExifInterface.ORIENTATION_NORMAL
-            )
-        } ?: ExifInterface.ORIENTATION_NORMAL
+    private fun readExifOrientation(sourceFile: File): Int = try {
+        ExifInterface(sourceFile.absolutePath).getAttributeInt(
+            ExifInterface.TAG_ORIENTATION,
+            ExifInterface.ORIENTATION_NORMAL
+        )
     } catch (exception: Exception) {
         Log.w(TAG, "Could not read EXIF orientation", exception)
         ExifInterface.ORIENTATION_NORMAL

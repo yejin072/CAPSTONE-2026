@@ -310,8 +310,9 @@ def medicine_ocr():
                 image_height=image_height
             )
             app.logger.info(
-                "Medicine OCR request finished in %.2fs",
+                "Medicine OCR request finished in %.2fs; medicines=%s",
                 time.perf_counter() - request_started_at,
+                len(medicines),
             )
 
             # 5. 결과 반환
