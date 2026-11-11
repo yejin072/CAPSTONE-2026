@@ -43,6 +43,7 @@
             android:text="3회 / 7일"
             android:textColor="#888888"
             android:textSize="13sp" />
+
     </LinearLayout>
 
     <!-- 상세보기 표시 -->

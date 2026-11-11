@@ -7,12 +7,46 @@ import android.widget.ImageButton
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 
 class OcrResultActivity : AppCompatActivity() {
+
+    private val medicineList = mutableListOf<Medicine>()
+    private lateinit var medicineAdapter: MedicineAdapter
+
+    private val detailLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode != RESULT_OK) return@registerForActivityResult
+        val data = result.data ?: return@registerForActivityResult
+        val position = data.getIntExtra(MedicineDetailActivity.EXTRA_MEDICINE_POSITION, -1)
+        if (position !in medicineList.indices) return@registerForActivityResult
+
+        medicineList[position] = medicineList[position].copy(
+            name = data.getStringExtra(MedicineDetailActivity.EXTRA_MEDICINE_NAME)
+                ?: medicineList[position].name,
+            frequency = data.getIntExtra(
+                MedicineDetailActivity.EXTRA_FREQUENCY,
+                medicineList[position].frequency
+            ),
+            days = data.getIntExtra(
+                MedicineDetailActivity.EXTRA_DAYS,
+                medicineList[position].days
+            ),
+            doseTimes = data.getStringArrayListExtra(
+                MedicineDetailActivity.EXTRA_DOSE_TIMES
+            ) ?: medicineList[position].doseTimes,
+            startDate = data.getStringExtra(MedicineDetailActivity.EXTRA_START_DATE)
+                ?: medicineList[position].startDate,
+            endDate = data.getStringExtra(MedicineDetailActivity.EXTRA_END_DATE)
+                ?: medicineList[position].endDate
+        )
+        medicineAdapter.notifyItemChanged(position)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -26,26 +60,32 @@ class OcrResultActivity : AppCompatActivity() {
 
         val type = object : TypeToken<List<Medicine>>() {}.type
 
-        val medicineList: List<Medicine> =
-            Gson().fromJson(medicinesJson, type) ?: emptyList()
+        medicineList.clear()
+        medicineList.addAll(Gson().fromJson<List<Medicine>>(medicinesJson, type) ?: emptyList())
 
         val recyclerView =
             findViewById<RecyclerView>(R.id.recyclerMedicineList)
 
         recyclerView.layoutManager = LinearLayoutManager(this)
 
-        recyclerView.adapter = MedicineAdapter(medicineList) { medicine ->
+        medicineAdapter = MedicineAdapter(medicineList) { position, medicine ->
             val detailIntent = Intent(this, MedicineDetailActivity::class.java).apply {
+                putExtra(MedicineDetailActivity.EXTRA_MEDICINE_POSITION, position)
                 putExtra(MedicineDetailActivity.EXTRA_MEDICINE_CODE, medicine.code)
                 putExtra(MedicineDetailActivity.EXTRA_MEDICINE_NAME, medicine.name)
                 putExtra(MedicineDetailActivity.EXTRA_DOSAGE, medicine.dosage)
                 putExtra(MedicineDetailActivity.EXTRA_FREQUENCY, medicine.frequency)
                 putExtra(MedicineDetailActivity.EXTRA_DAYS, medicine.days)
+                putExtra(MedicineDetailActivity.EXTRA_START_DATE, medicine.startDate)
+                putExtra(MedicineDetailActivity.EXTRA_END_DATE, medicine.endDate)
+                putStringArrayListExtra(
+                    MedicineDetailActivity.EXTRA_DOSE_TIMES,
+                    ArrayList(medicine.doseTimes)
+                )
             }
-            startActivity(
-                detailIntent
-            )
+            detailLauncher.launch(detailIntent)
         }
+        recyclerView.adapter = medicineAdapter
 
         val btnBack = findViewById<ImageButton>(R.id.btnBack)
 

@@ -1,6 +1,7 @@
 package com.example.myapplication
 
 import android.app.DatePickerDialog
+import android.content.Intent
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -11,15 +12,21 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import java.util.Calendar
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 
 class MedicineDetailActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_MEDICINE_CODE = "medicineCode"
+        const val EXTRA_MEDICINE_POSITION = "medicinePosition"
         const val EXTRA_MEDICINE_NAME = "medicineName"
         const val EXTRA_DOSAGE = "dosage"
         const val EXTRA_FREQUENCY = "frequency"
         const val EXTRA_DAYS = "days"
+        const val EXTRA_DOSE_TIMES = "doseTimes"
+        const val EXTRA_START_DATE = "startDate"
+        const val EXTRA_END_DATE = "endDate"
     }
 
     private lateinit var inputMedicineName: EditText
@@ -38,10 +45,12 @@ class MedicineDetailActivity : AppCompatActivity() {
 
     private lateinit var timeCardContainer: LinearLayout
 
-    // 임시로 관리하는 시간 리스트 (오전/오후, 시:분)
-    private val timeList = mutableListOf(
-        Pair("오전", "9:00")
-    )
+    // 복용 횟수는 이 목록의 개수로 결정하고, 각 시간은 별도로 수정한다.
+    private val timeList = mutableListOf(DoseTime(8, 0))
+
+    private data class DoseTime(val hour: Int, val minute: Int)
+
+    private val maximumDoseTimes = 6
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -68,7 +77,7 @@ class MedicineDetailActivity : AppCompatActivity() {
 
         btnClearName.setOnClickListener { inputMedicineName.text.clear() }
 
-        btnConfirm.setOnClickListener { finish() }
+        btnConfirm.setOnClickListener { returnEditedMedicine() }
 
         btnStartDate.setOnClickListener { showDatePicker(startDateText) }
         btnEndDate.setOnClickListener { showDatePicker(endDateText) }
@@ -90,19 +99,27 @@ class MedicineDetailActivity : AppCompatActivity() {
         }
 
         val frequency = intent.getIntExtra(EXTRA_FREQUENCY, 0)
-        if (frequency > 0) {
-            frequencyText.text = "하루 ${frequency}회"
-        }
+        setDoseTimeCount(frequency.takeIf { it > 0 } ?: 1)
+        intent.getStringArrayListExtra(EXTRA_DOSE_TIMES)
+            ?.mapNotNull(::parseDoseTime)
+            ?.takeIf { it.isNotEmpty() }
+            ?.let { savedTimes ->
+                timeList.clear()
+                timeList.addAll(savedTimes.take(maximumDoseTimes))
+                frequencyText.text = "하루 ${timeList.size}회"
+            }
 
         val calendar = Calendar.getInstance()
-        val startDate = formatDate(calendar)
-        startDateText.text = startDate
-
         val days = intent.getIntExtra(EXTRA_DAYS, 0)
         if (days > 0) {
             calendar.add(Calendar.DAY_OF_YEAR, days - 1)
         }
-        endDateText.text = formatDate(calendar)
+        startDateText.text = intent.getStringExtra(EXTRA_START_DATE)
+            ?.takeIf { it.isNotBlank() }
+            ?: formatDate(Calendar.getInstance())
+        endDateText.text = intent.getStringExtra(EXTRA_END_DATE)
+            ?.takeIf { it.isNotBlank() }
+            ?: formatDate(calendar)
     }
 
     private fun formatDate(calendar: Calendar): String = String.format(
@@ -127,20 +144,44 @@ class MedicineDetailActivity : AppCompatActivity() {
         }, year, month, day).show()
     }
 
-    // 복용 횟수 옵션 클릭 처리
+    // 복용 횟수 옵션을 고르면 시간 카드 수도 함께 맞춘다.
     private fun setupFrequencyOptions() {
         val option1 = findViewById<TextView>(R.id.option1)
         val option2 = findViewById<TextView>(R.id.option2)
         val option3 = findViewById<TextView>(R.id.option3)
         val option4 = findViewById<TextView>(R.id.option4)
+        val option5 = findViewById<TextView>(R.id.option5)
+        val option6 = findViewById<TextView>(R.id.option6)
 
-        val options = listOf(option1, option2, option3, option4)
+        val options = listOf(option1, option2, option3, option4, option5, option6)
         options.forEach { option ->
             option.setOnClickListener {
-                frequencyText.text = option.text
+                val selectedCount = option.text.toString()
+                    .filter { it.isDigit() }
+                    .toIntOrNull() ?: 1
+                setDoseTimeCount(selectedCount)
                 frequencyOptions.visibility = View.GONE
             }
         }
+    }
+
+    private fun setDoseTimeCount(requestedCount: Int) {
+        val count = requestedCount.coerceIn(1, maximumDoseTimes)
+        while (timeList.size > count) {
+            timeList.removeAt(timeList.lastIndex)
+        }
+        while (timeList.size < count) {
+            when (timeList.size) {
+                0 -> timeList.add(DoseTime(8, 0))
+                1 -> timeList.add(DoseTime(18, 0))
+                2 -> timeList.add(1, DoseTime(12, 0))
+                3 -> timeList.add(DoseTime(21, 0))
+                4 -> timeList.add(2, DoseTime(15, 0))
+                else -> timeList.add(1, DoseTime(10, 0))
+            }
+        }
+        frequencyText.text = "하루 ${timeList.size}회"
+        renderTimeCards()
     }
 
     // 시간 카드들을 화면에 그려주는 함수 (호출할 때마다 새로 그림)
@@ -148,39 +189,83 @@ class MedicineDetailActivity : AppCompatActivity() {
         timeCardContainer.removeAllViews()
 
         // 등록된 시간 카드들
-        for (time in timeList) {
+        for ((index, time) in timeList.withIndex()) {
             val cardView = LayoutInflater.from(this)
                 .inflate(R.layout.item_time_card, timeCardContainer, false)
-            cardView.findViewById<TextView>(R.id.timePeriodText).text = time.first
-            cardView.findViewById<TextView>(R.id.timeValueText).text = time.second
+            cardView.findViewById<TextView>(R.id.timePeriodText).text =
+                if (time.hour < 12) "오전" else "오후"
+            cardView.findViewById<TextView>(R.id.timeValueText).text = formatTime(time)
+            cardView.setOnClickListener { editTime(index) }
+            cardView.findViewById<TextView>(R.id.btnRemoveTime).apply {
+                visibility = if (timeList.size > 1) View.VISIBLE else View.GONE
+                setOnClickListener {
+                    timeList.removeAt(index)
+                    setDoseTimeCount(timeList.size)
+                }
+            }
             timeCardContainer.addView(cardView)
         }
 
         // 맨 끝에 "+" 추가 카드
         val addCardView = LayoutInflater.from(this)
             .inflate(R.layout.item_add_time_card, timeCardContainer, false)
-        addCardView.findViewById<TextView>(R.id.btnAddTime).setOnClickListener {
-            addNewTime()
-        }
+        val canAddTime = timeList.size < maximumDoseTimes
+        addCardView.visibility = if (canAddTime) View.VISIBLE else View.GONE
+        addCardView.setOnClickListener { if (canAddTime) setDoseTimeCount(timeList.size + 1) }
         timeCardContainer.addView(addCardView)
     }
 
-    // "+" 누르면 시간 선택 팝업 띄우고, 고른 시간을 리스트에 추가
-    private fun addNewTime() {
-        val calendar = Calendar.getInstance()
-        val hour = calendar.get(Calendar.HOUR)
-        val minute = calendar.get(Calendar.MINUTE)
+    private fun editTime(index: Int) {
+        val currentTime = timeList[index]
+        android.app.TimePickerDialog(
+            this,
+            { _, selectedHour, selectedMinute ->
+                timeList[index] = DoseTime(selectedHour, selectedMinute)
+                renderTimeCards()
+            },
+            currentTime.hour,
+            currentTime.minute,
+            false
+        ).show()
+    }
 
-        android.app.TimePickerDialog(this, { _, selectedHour, selectedMinute ->
-            val period = if (selectedHour < 12) "오전" else "오후"
-            val displayHour = when {
-                selectedHour == 0 -> 12
-                selectedHour > 12 -> selectedHour - 12
-                else -> selectedHour
-            }
-            val formatted = String.format("%d:%02d", displayHour, selectedMinute)
-            timeList.add(Pair(period, formatted))
-            renderTimeCards()
-        }, hour, minute, false).show()
+    private fun formatTime(time: DoseTime): String {
+        val displayHour = when {
+            time.hour % 12 == 0 -> 12
+            else -> time.hour % 12
+        }
+        return String.format("%d:%02d", displayHour, time.minute)
+    }
+
+    private fun parseDoseTime(value: String): DoseTime? {
+        val parts = value.split(":")
+        if (parts.size != 2) return null
+        val hour = parts[0].toIntOrNull() ?: return null
+        val minute = parts[1].toIntOrNull() ?: return null
+        if (hour !in 0..23 || minute !in 0..59) return null
+        return DoseTime(hour, minute)
+    }
+
+    private fun returnEditedMedicine() {
+        val result = Intent().apply {
+            putExtra(EXTRA_MEDICINE_POSITION, intent.getIntExtra(EXTRA_MEDICINE_POSITION, -1))
+            putExtra(EXTRA_MEDICINE_NAME, inputMedicineName.text.toString())
+            putExtra(EXTRA_FREQUENCY, timeList.size)
+            putExtra(EXTRA_START_DATE, startDateText.text.toString())
+            putExtra(EXTRA_END_DATE, endDateText.text.toString())
+            val selectedDays = runCatching {
+                val start = LocalDate.parse(startDateText.text.toString())
+                val end = LocalDate.parse(endDateText.text.toString())
+                ChronoUnit.DAYS.between(start, end).toInt() + 1
+            }.getOrNull()?.takeIf { it > 0 }
+                ?: intent.getIntExtra(EXTRA_DAYS, 0)
+            putExtra(EXTRA_DAYS, selectedDays)
+            putStringArrayListExtra(
+                EXTRA_DOSE_TIMES,
+                ArrayList(timeList.map { String.format("%02d:%02d", it.hour, it.minute) })
+            )
+        }
+        setResult(RESULT_OK, result)
+        finish()
     }
 }

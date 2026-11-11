@@ -7,8 +7,8 @@ import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 
 class MedicineAdapter(
-    private val medicineList: List<Medicine>,
-    private val onItemClick: (Medicine) -> Unit
+    private val medicineList: MutableList<Medicine>,
+    private val onItemClick: (Int, Medicine) -> Unit
 ) : RecyclerView.Adapter<MedicineAdapter.MedicineViewHolder>() {
 
     class MedicineViewHolder(view: View) : RecyclerView.ViewHolder(view) {
@@ -43,7 +43,10 @@ class MedicineAdapter(
 
         // 항목 클릭 이벤트
         holder.itemView.setOnClickListener {
-            onItemClick(medicine)
+            val adapterPosition = holder.bindingAdapterPosition
+            if (adapterPosition != RecyclerView.NO_POSITION) {
+                onItemClick(adapterPosition, medicine)
+            }
         }
     }
 
