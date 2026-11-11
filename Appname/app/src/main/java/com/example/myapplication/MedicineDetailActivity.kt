@@ -14,6 +14,14 @@ import java.util.Calendar
 
 class MedicineDetailActivity : AppCompatActivity() {
 
+    companion object {
+        const val EXTRA_MEDICINE_CODE = "medicineCode"
+        const val EXTRA_MEDICINE_NAME = "medicineName"
+        const val EXTRA_DOSAGE = "dosage"
+        const val EXTRA_FREQUENCY = "frequency"
+        const val EXTRA_DAYS = "days"
+    }
+
     private lateinit var inputMedicineName: EditText
     private lateinit var btnClearName: ImageButton
     private lateinit var btnBack: ImageButton
@@ -71,8 +79,38 @@ class MedicineDetailActivity : AppCompatActivity() {
         }
 
         setupFrequencyOptions()
+        populateFromOcrResult()
         renderTimeCards()
     }
+
+    private fun populateFromOcrResult() {
+        val medicineName = intent.getStringExtra(EXTRA_MEDICINE_NAME).orEmpty()
+        if (medicineName.isNotBlank()) {
+            inputMedicineName.setText(medicineName)
+        }
+
+        val frequency = intent.getIntExtra(EXTRA_FREQUENCY, 0)
+        if (frequency > 0) {
+            frequencyText.text = "하루 ${frequency}회"
+        }
+
+        val calendar = Calendar.getInstance()
+        val startDate = formatDate(calendar)
+        startDateText.text = startDate
+
+        val days = intent.getIntExtra(EXTRA_DAYS, 0)
+        if (days > 0) {
+            calendar.add(Calendar.DAY_OF_YEAR, days - 1)
+        }
+        endDateText.text = formatDate(calendar)
+    }
+
+    private fun formatDate(calendar: Calendar): String = String.format(
+        "%04d-%02d-%02d",
+        calendar.get(Calendar.YEAR),
+        calendar.get(Calendar.MONTH) + 1,
+        calendar.get(Calendar.DAY_OF_MONTH)
+    )
 
     // 날짜 선택 팝업
     private fun showDatePicker(targetText: TextView) {

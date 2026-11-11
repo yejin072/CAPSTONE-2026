@@ -35,8 +35,15 @@ class OcrResultActivity : AppCompatActivity() {
         recyclerView.layoutManager = LinearLayoutManager(this)
 
         recyclerView.adapter = MedicineAdapter(medicineList) { medicine ->
+            val detailIntent = Intent(this, MedicineDetailActivity::class.java).apply {
+                putExtra(MedicineDetailActivity.EXTRA_MEDICINE_CODE, medicine.code)
+                putExtra(MedicineDetailActivity.EXTRA_MEDICINE_NAME, medicine.name)
+                putExtra(MedicineDetailActivity.EXTRA_DOSAGE, medicine.dosage)
+                putExtra(MedicineDetailActivity.EXTRA_FREQUENCY, medicine.frequency)
+                putExtra(MedicineDetailActivity.EXTRA_DAYS, medicine.days)
+            }
             startActivity(
-                Intent(this, MedicineDetailActivity::class.java)
+                detailIntent
             )
         }
 
