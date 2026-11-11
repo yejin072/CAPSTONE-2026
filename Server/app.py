@@ -7,10 +7,13 @@ import json
 import time
 from datetime import date
 from pathlib import Path
+
+# Cloud Run uses the bundled local models. Avoid a network source check at startup.
+os.environ.setdefault("DISABLE_MODEL_SOURCE_CHECK", "True")
+
 from paddleocr import PaddleOCR
 from PIL import Image, ImageOps, UnidentifiedImageError
 from werkzeug.utils import secure_filename
-
 from ocr.postprocessing import MedicinePostProcessor
 
 app = Flask(__name__)
@@ -41,6 +44,14 @@ ocr_engine = PaddleOCR(
     use_doc_orientation_classify=False,
     use_doc_unwarping=False,
     use_textline_orientation=False,
+    # Cloud Run is CPU-only. Do not initialize GPU-oriented HPI/TensorRT engines.
+    enable_hpi=False,
+    use_tensorrt=False,
+    # The detector itself resizes to this long edge; keeping it bounded prevents
+    # oversized inference buffers while preserving readable medicine-bag text.
+    text_det_limit_side_len=960,
+    text_det_limit_type="max",
+    text_recognition_batch_size=1,
     enable_mkldnn=False,
     device="cpu"
 )
