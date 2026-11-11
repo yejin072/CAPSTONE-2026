@@ -26,8 +26,8 @@ MEDICINE_ENDING_PATTERN = re.compile(
     r".+?"
     r"(?:정제|정|캡슐|캅셀|시럽|연고|크림|겔|패치)"
     r"(?:"
-    r"\d+(?:\.\d+)?"
-    r"(?:mg|g|밀리그램|그램|mL|ml|밀리리터|μg|마이크로그램)?"
+    r"\s*\d+(?:\.\d+)?"
+    r"\s*(?:mg|g|밀리그램|그램|mL|ml|밀리리터|μg|마이크로그램)"
     r")?$",
     flags=re.IGNORECASE,
 )
@@ -320,23 +320,30 @@ class MedicinePostProcessor:
         text = str(box["text"]).strip()
         normalized_text = norm(text)
 
+        # 1. 약품명 위치 확인
         if box["cx"] > image_width * MEDICINE_MAX_X_RATIO:
             return False
+
+        # 2. 최소 글자 수 확인
         if len(normalized_text) < MIN_MEDICINE_TEXT_LENGTH:
             return False
+
+        # 3. 한글 포함 여부 확인
         if not has_korean(normalized_text):
             return False
-        if re.search(r"\d", normalized_text):
-            return False
+
+        # 4. 영수증, 약국 정보, 복약 안내 등의 단어 제외
         if any(
             word in normalized_text
             for word in MEDICINE_EXCLUDE_WORDS
         ):
             return False
 
-        return bool(
-            MEDICINE_ENDING_PATTERN.fullmatch(normalized_text)
-        )
+        # 5. 약품 제형 및 함량 형식 확인
+        if not MEDICINE_ENDING_PATTERN.fullmatch(normalized_text):
+            return False
+
+        return True
 
     @staticmethod
     def _get_row_band(medicine):
@@ -718,20 +725,20 @@ class MedicinePostProcessor:
                 final_drug_name = record["medicine"]["text"]
 
                 final_score = (
-                    best_candidate["score"]
+                    float(best_candidate["score"])
                     if best_candidate is not None
-                    else ""
+                    else 0.0
                 )
 
             parsed = found["parsed"]
 
             results.append({
-                "약품코드": final_drug_code,
-                "약품명": final_drug_name,
-                "복용량": parsed["투약량"],
-                "횟수": parsed["횟수"],
-                "일수": parsed["일수"],
-                "점수": final_score,
+                "약품코드": str(final_drug_code),
+                "약품명": str(final_drug_name),
+                "복용량": str(parsed["투약량"]),
+                "횟수": int(parsed["횟수"]),
+                "일수": int(parsed["일수"]),
+                "점수": float(final_score),
             })
 
         return results
