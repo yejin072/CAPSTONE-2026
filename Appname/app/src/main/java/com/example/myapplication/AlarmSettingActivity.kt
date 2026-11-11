@@ -12,16 +12,17 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
+import java.util.UUID
 
 class AlarmSettingActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_MEDICINES_JSON = "ocrMedicinesJson"
-        const val EXTRA_DOCUMENT_IDS = "ocrScheduleDocumentIds"
     }
 
     private lateinit var medicineList: List<Medicine>
     private lateinit var groupList: List<AlarmMedicineGroup>
+    private var isSaving = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -29,25 +30,21 @@ class AlarmSettingActivity : AppCompatActivity() {
         window.statusBarColor = android.graphics.Color.parseColor("#3D4B8C")
 
         val type = object : TypeToken<List<Medicine>>() {}.type
-        medicineList = Gson().fromJson(
-            intent.getStringExtra(EXTRA_MEDICINES_JSON),
-            type
-        ) ?: emptyList()
-        val documentIds = intent.getStringArrayListExtra(EXTRA_DOCUMENT_IDS).orEmpty()
-
-        if (medicineList.isEmpty() || medicineList.size != documentIds.size) {
-            Toast.makeText(this, "저장된 약 정보를 불러오지 못했습니다.", Toast.LENGTH_LONG).show()
+        medicineList = runCatching {
+            Gson().fromJson<List<Medicine>>(intent.getStringExtra(EXTRA_MEDICINES_JSON), type)
+        }.getOrNull().orEmpty()
+        if (medicineList.isEmpty()) {
+            Toast.makeText(this, "약 정보를 불러오지 못했습니다.", Toast.LENGTH_LONG).show()
             finish()
             return
         }
 
-        groupList = medicineList.mapIndexed { index, medicine ->
-            val times = medicine.doseTimes.map(::toDisplayTime).toMutableList()
+        groupList = medicineList.map { medicine ->
             AlarmMedicineGroup(
-                documentId = documentIds[index],
+                documentId = UUID.randomUUID().toString(),
                 name = medicine.name,
                 frequency = medicine.frequency,
-                times = times
+                times = medicine.doseTimes.map(::toDisplayTime).toMutableList()
             )
         }
 
@@ -61,54 +58,67 @@ class AlarmSettingActivity : AppCompatActivity() {
     }
 
     private fun saveAlarmSelection(button: Button) {
-        val currentUserId = FirebaseAuth.getInstance().currentUser?.uid
-        if (currentUserId == null) {
+        if (isSaving) return
+        val userId = FirebaseAuth.getInstance().currentUser?.uid
+        if (userId == null) {
             Toast.makeText(this, "로그인이 필요합니다.", Toast.LENGTH_SHORT).show()
             return
         }
 
+        isSaving = true
+        button.isEnabled = false
+        val db = FirebaseFirestore.getInstance()
+        val collection = db.collection("medicationsSchedules")
+        val batch = db.batch()
         val selectedTimes = groupList.map { group ->
             group.times.filter { it in group.enabledTimes }.distinct()
         }
-        if (selectedTimes.all { it.isEmpty() }) {
-            Toast.makeText(this, "최소 한 개의 알람을 켜 주세요.", Toast.LENGTH_SHORT).show()
-            return
-        }
 
-        button.isEnabled = false
-        val db = FirebaseFirestore.getInstance()
-        val batch = db.batch()
         groupList.forEachIndexed { index, group ->
+            val medicine = medicineList[index]
+            val doseTimes = group.times.mapNotNull(::to24HourTime)
             val alarms = selectedTimes[index]
-            batch.update(
-                db.collection("medicationsSchedules").document(group.documentId),
-                mapOf(
-                    "alarms" to alarms,
-                    "scheduleTime" to alarms.firstOrNull().orEmpty(),
-                    "frequency" to group.times.size,
-                    "doseTimes" to group.times.mapNotNull(::to24HourTime)
-                )
-            )
+            val document = collection.document(group.documentId)
+            batch.set(document, mapOf(
+                "userId" to userId,
+                "title" to medicine.name,
+                "type" to "medicine",
+                "startDate" to medicine.startDate,
+                "endDate" to medicine.endDate,
+                "alarms" to alarms,
+                "scheduleTime" to alarms.firstOrNull().orEmpty(),
+                "alarmEnabled" to alarms.isNotEmpty(),
+                "enabledAlarmTimes" to alarms.mapNotNull(::to24HourTime),
+                "medicineCode" to medicine.code,
+                "dosage" to medicine.dosage,
+                "frequency" to group.times.size,
+                "days" to medicine.days,
+                "doseTimes" to doseTimes
+            ))
         }
 
         batch.commit()
             .addOnSuccessListener {
-                if (FirebaseAuth.getInstance().currentUser?.uid != currentUserId) {
+                if (FirebaseAuth.getInstance().currentUser?.uid != userId) {
+                    isSaving = false
                     button.isEnabled = true
-                    Toast.makeText(this, "로그인 계정이 변경되었습니다. 다시 시도해 주세요.", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, "로그인 계정이 변경되어 저장을 중단했습니다.", Toast.LENGTH_LONG).show()
                     return@addOnSuccessListener
                 }
 
                 groupList.forEachIndexed { index, group ->
-                    val medicine = medicineList[index]
-                    ScheduleAddActivity.scheduleMedicationAlarms(
-                        this,
-                        group.documentId,
-                        medicine.name,
-                        medicine.startDate,
-                        medicine.endDate,
-                        selectedTimes[index]
-                    )
+                    val alarms = selectedTimes[index]
+                    if (alarms.isNotEmpty()) {
+                        val medicine = medicineList[index]
+                        ScheduleAddActivity.scheduleMedicationAlarms(
+                            this,
+                            group.documentId,
+                            medicine.name,
+                            medicine.startDate,
+                            medicine.endDate,
+                            alarms
+                        )
+                    }
                 }
 
                 val registeredMedicines = medicineList.mapIndexed { index, medicine ->
@@ -117,13 +127,13 @@ class AlarmSettingActivity : AppCompatActivity() {
                         doseTimes = groupList[index].times.mapNotNull(::to24HourTime)
                     )
                 }
-                startActivity(
-                    Intent(this, AlarmRegisteredActivity::class.java)
-                        .putExtra(EXTRA_MEDICINES_JSON, Gson().toJson(registeredMedicines))
-                )
+                startActivity(Intent(this, AlarmRegisteredActivity::class.java).apply {
+                    putExtra(EXTRA_MEDICINES_JSON, Gson().toJson(registeredMedicines))
+                })
                 finish()
             }
             .addOnFailureListener { error ->
+                isSaving = false
                 button.isEnabled = true
                 Toast.makeText(
                     this,

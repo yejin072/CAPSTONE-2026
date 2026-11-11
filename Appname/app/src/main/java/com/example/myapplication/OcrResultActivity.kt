@@ -11,19 +11,15 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.firestore.FirebaseFirestore
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
-import java.util.UUID
 
 class OcrResultActivity : AppCompatActivity() {
 
     private val medicineList = mutableListOf<Medicine>()
     private lateinit var medicineAdapter: MedicineAdapter
-    private var saveBatchId: String = UUID.randomUUID().toString()
     private var isSaving = false
 
     private val detailLauncher = registerForActivityResult(
@@ -80,7 +76,6 @@ class OcrResultActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        saveBatchId = savedInstanceState?.getString(STATE_SAVE_BATCH_ID) ?: saveBatchId
         setContentView(R.layout.activity_ocr_result)
 
         window.statusBarColor =
@@ -146,11 +141,6 @@ class OcrResultActivity : AppCompatActivity() {
         }
     }
 
-    override fun onSaveInstanceState(outState: Bundle) {
-        outState.putString(STATE_SAVE_BATCH_ID, saveBatchId)
-        super.onSaveInstanceState(outState)
-    }
-
     private fun openMedicineDetail(position: Int, medicine: Medicine? = null) {
         if (isSaving) return
         val detailIntent = Intent(this, MedicineDetailActivity::class.java).apply {
@@ -175,84 +165,24 @@ class OcrResultActivity : AppCompatActivity() {
     private fun saveMedicinesAndContinue(button: Button) {
         if (isSaving) return
         if (medicineList.isEmpty()) {
-            Toast.makeText(this, "저장할 약 정보가 없습니다.", Toast.LENGTH_SHORT).show()
-            return
-        }
-
-        val userId = FirebaseAuth.getInstance().currentUser?.uid
-        if (userId == null) {
-            Toast.makeText(this, "로그인이 필요합니다.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "약 정보가 없습니다.", Toast.LENGTH_SHORT).show()
             return
         }
 
         val preparedMedicines = try {
             medicineList.map { prepareMedicineForSaving(it) }
         } catch (e: IllegalArgumentException) {
-            Toast.makeText(this, e.message ?: "약 복용 기간을 확인해 주세요.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, e.message ?: "복용 기간을 확인해 주세요.", Toast.LENGTH_LONG).show()
             return
         }
 
         isSaving = true
         button.isEnabled = false
-
-        val db = FirebaseFirestore.getInstance()
-        val collection = db.collection("medicationsSchedules")
-        val batch = db.batch()
-        val documentIds = preparedMedicines.indices.map { index -> "$saveBatchId-$index" }
-
-        preparedMedicines.forEachIndexed { index, medicine ->
-            val alarms = medicine.doseTimes.map(::toAlarmTime)
-            val document = collection.document(documentIds[index])
-            batch.set(
-                document,
-                mapOf(
-                    "userId" to userId,
-                    "title" to medicine.name,
-                    "type" to "medicine",
-                    "startDate" to medicine.startDate,
-                    "endDate" to medicine.endDate,
-                    "alarms" to alarms,
-                    "scheduleTime" to alarms.first(),
-                    "medicineCode" to medicine.code,
-                    "dosage" to medicine.dosage,
-                    "frequency" to medicine.frequency,
-                    "days" to medicine.days,
-                    "doseTimes" to medicine.doseTimes
-                )
-            )
-        }
-
-        batch.commit()
-            .addOnSuccessListener {
-                if (FirebaseAuth.getInstance().currentUser?.uid != userId) {
-                    isSaving = false
-                    button.isEnabled = true
-                    Toast.makeText(this, "로그인 계정이 변경되어 저장을 중단했습니다.", Toast.LENGTH_LONG).show()
-                    return@addOnSuccessListener
-                }
-
-                val nextIntent = Intent(this, AlarmSettingActivity::class.java).apply {
-                    putExtra(AlarmSettingActivity.EXTRA_MEDICINES_JSON, Gson().toJson(preparedMedicines))
-                    putStringArrayListExtra(
-                        AlarmSettingActivity.EXTRA_DOCUMENT_IDS,
-                        ArrayList(documentIds)
-                    )
-                }
-                startActivity(nextIntent)
-                finish()
-            }
-            .addOnFailureListener { error ->
-                isSaving = false
-                button.isEnabled = true
-                Toast.makeText(
-                    this,
-                    "약 정보 저장에 실패했습니다: ${error.localizedMessage ?: "다시 시도해 주세요."}",
-                    Toast.LENGTH_LONG
-                ).show()
-                android.util.Log.e("OCR_MEDICINE_SAVE", "약 일정 저장 실패", error)
-            }
+        startActivity(Intent(this, AlarmSettingActivity::class.java).apply {
+            putExtra(AlarmSettingActivity.EXTRA_MEDICINES_JSON, Gson().toJson(preparedMedicines))
+        })
+        finish()
     }
-
     private fun prepareMedicineForSaving(medicine: Medicine): Medicine {
         require(medicine.name.isNotBlank()) { "약 이름이 비어 있는 항목이 있습니다." }
         val startDate = medicine.startDate.takeIf { it.isNotBlank() } ?: LocalDate.now().toString()
@@ -300,17 +230,4 @@ class OcrResultActivity : AppCompatActivity() {
         else -> listOf("08:00", "10:00", "12:00", "15:00", "18:00", "21:00")
     }
 
-    private fun toAlarmTime(time: String): String {
-        val (hour, minute) = time.split(":").map(String::toInt)
-        val period = if (hour < 12) "오전" else "오후"
-        val hour12 = when (val hourIn12 = hour % 12) {
-            0 -> 12
-            else -> hourIn12
-        }
-        return String.format("%s %d:%02d", period, hour12, minute)
-    }
-
-    companion object {
-        private const val STATE_SAVE_BATCH_ID = "ocrSaveBatchId"
-    }
 }
