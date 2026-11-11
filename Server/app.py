@@ -273,7 +273,8 @@ def medicine_ocr():
             image_path = os.path.join(tmpdir, f"medicine_bag{suffix}")
             file.save(image_path)
             app.logger.info(
-                "Medicine OCR upload received: %s bytes in %.2fs",
+                "Medicine OCR upload received: file=%s, %s bytes in %.2fs",
+                file.filename,
                 os.path.getsize(image_path),
                 time.perf_counter() - request_started_at,
             )
