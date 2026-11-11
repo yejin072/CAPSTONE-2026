@@ -376,7 +376,7 @@
                 android:layout_marginTop="4dp"
                 android:text="내정보"
                 android:textSize="12sp"
-                android:textColor="#000000"
+                android:textColor="#2B4C9B"
                 android:duplicateParentState="false" />
         </LinearLayout>
 
