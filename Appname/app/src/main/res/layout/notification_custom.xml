@@ -3,8 +3,7 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
-    android:padding="8dp"
-    android:background="@android:color/white">
+    android:padding="10dp">
 
     <!-- 상단 텍스트 영역 -->
     <TextView
@@ -14,7 +13,7 @@
         android:text="💊 복약 알람"
         android:textStyle="bold"
         android:textSize="14sp"
-        android:textColor="@android:color/black" />
+        android:textColor="#263746" />
 
     <TextView
         android:id="@+id/tvMessage"
@@ -22,15 +21,14 @@
         android:layout_height="wrap_content"
         android:text="복용해 주세요!"
         android:textSize="13sp"
-        android:layout_marginTop="2dp"
-        android:textColor="@android:color/darker_gray" />
+        android:layout_marginTop="2dp" />
 
     <!-- 4개의 버튼을 가로로 균등하게 배치 -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        android:layout_marginTop="6dp"
+        android:layout_marginTop="8dp"
         android:gravity="center"
         android:weightSum="4">
 
@@ -78,4 +76,5 @@
             android:paddingRight="2dp"
             android:singleLine="true" />
     </LinearLayout>
+
 </LinearLayout>

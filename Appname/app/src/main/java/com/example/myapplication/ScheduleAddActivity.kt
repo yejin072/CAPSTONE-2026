@@ -1629,9 +1629,43 @@ class ScheduleAddActivity : AppCompatActivity() {
                             ?.distinct()
                             ?: emptyList()
 
-                    if (validAlarms.isNotEmpty()) {
+// ---------------------------------
+// 선택한 날짜의 늦춤 알람 시간 불러오기
+// ---------------------------------
 
-                        validAlarms.forEach { alarmTime ->
+// ScheduleActivity에서 전달받은 날짜
+                    val targetDate =
+                        intent.getStringExtra("targetDate") ?: startDate
+
+// Firestore의 날짜별 알람 변경 정보
+// 구조: 날짜 → 기존 알람 시간 → 변경된 알람 시간
+                    val dailyOverrides =
+                        document.get("dailyAlarmOverrides") as? Map<*, *>
+
+// 선택한 날짜의 변경 정보만 가져오기
+                    val selectedDateOverrides =
+                        dailyOverrides?.get(targetDate) as? Map<*, *>
+
+// 기존 알람 시간에 대응하는 변경된 시간 적용
+                    val displayAlarms =
+                        validAlarms.map { originalTime ->
+
+                            val delayedTime =
+                                selectedDateOverrides?.get(originalTime) as? String
+
+                            if (
+                                delayedTime != null &&
+                                convertTo24Hour(delayedTime) != null
+                            ) {
+                                delayedTime
+                            } else {
+                                originalTime
+                            }
+                        }
+
+                    if (displayAlarms.isNotEmpty()) {
+
+                        displayAlarms.forEach { alarmTime ->
 
                             addAlarmTimeRow(
                                 alarmTimeContainer,

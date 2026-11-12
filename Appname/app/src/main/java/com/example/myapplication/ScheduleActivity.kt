@@ -1,4 +1,3 @@
-
 package com.example.myapplication
 
 import android.Manifest
@@ -1130,6 +1129,9 @@ class ScheduleActivity : AppCompatActivity() {
                 ScheduleAddActivity::class.java
             ).apply {
                 putExtra("documentId", documentId)
+
+                // 현재 선택한 날짜 전달
+                putExtra("targetDate", targetDateKey)
             }
 
             startActivity(intent)

@@ -11,6 +11,8 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.graphics.Color
 import android.os.Build
 import android.os.SystemClock
 import android.util.Log
@@ -27,7 +29,6 @@ import java.util.Locale
 class AlarmReceiver : BroadcastReceiver() {
 
     companion object {
-
         const val ACTION_ALARM =
             "com.example.myapplication.ACTION_ALARM"
 
@@ -42,7 +43,7 @@ class AlarmReceiver : BroadcastReceiver() {
         private const val PREFS_NAME = "SchedulePrefs"
         private const val KEY_AUTO_DISMISS_START = "auto_dismiss_start_"
 
-        private const val CHANNEL_ID = "MEDICINE_CHANNEL_ID"
+        private const val CHANNEL_ID = "MEDICINE_CHANNEL_ID_ALARM_V2"
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -55,7 +56,6 @@ class AlarmReceiver : BroadcastReceiver() {
         val timeStr =
             intent.getStringExtra("medicine_time") ?: ""
 
-        // 최초 복약 예정 시간 유지
         val originalTimeStr =
             intent.getStringExtra("original_medicine_time") ?: timeStr
 
@@ -89,7 +89,7 @@ class AlarmReceiver : BroadcastReceiver() {
         val baseId =
             if (notificationId != 0) notificationId * 100 else 1000
 
-        // 자동 종료
+        // 30분 뒤 자동 종료 처리
         if (action == ACTION_AUTO_DISMISS) {
             handleAutoDismiss(context, notificationId)
             return
@@ -119,10 +119,10 @@ class AlarmReceiver : BroadcastReceiver() {
 
         if (action == ACTION_COMPLETE) {
 
+            stopAlarmSound(context)
             cancelAutoDismiss(context, notificationId)
 
             if (docRef != null && timeStr.isNotBlank()) {
-
                 saveTimeStatus(
                     docRef,
                     scheduleDate,
@@ -134,6 +134,11 @@ class AlarmReceiver : BroadcastReceiver() {
             NotificationManagerCompat.from(context)
                 .cancel(notificationId)
 
+            Log.d(
+                "MEDICATION_STATUS",
+                "복용 완료 처리: $scheduleDate / $timeStr"
+            )
+
             return
         }
 
@@ -143,10 +148,10 @@ class AlarmReceiver : BroadcastReceiver() {
 
         if (action == ACTION_SKIP) {
 
+            stopAlarmSound(context)
             cancelAutoDismiss(context, notificationId)
 
             if (docRef != null && timeStr.isNotBlank()) {
-
                 saveTimeStatus(
                     docRef,
                     scheduleDate,
@@ -170,16 +175,14 @@ class AlarmReceiver : BroadcastReceiver() {
             action == ACTION_SNOOZE_30
         ) {
 
+            stopAlarmSound(context)
             cancelAutoDismiss(context, notificationId)
 
             val delayMinutes =
                 if (action == ACTION_SNOOZE_10) 10 else 30
 
-            // 실제 현재 시각에서 새 알람 시간 계산
             val delayedCal = Calendar.getInstance().apply {
-
                 add(Calendar.MINUTE, delayMinutes)
-
                 set(Calendar.SECOND, 0)
                 set(Calendar.MILLISECOND, 0)
             }
@@ -192,11 +195,9 @@ class AlarmReceiver : BroadcastReceiver() {
                 Locale.KOREA
             ).format(delayedCal.time)
 
-            // 기존 / 변경된 상태 필드
             val oldStatusKey = makeStatusKey(timeStr)
             val newStatusKey = makeStatusKey(delayedTimeStr)
 
-            // 알림 표시와 버튼 동작에 사용할 ID는 기존 값 유지
             val snoozeNotificationId =
                 if (notificationId != 0) notificationId else 1
 
@@ -212,17 +213,6 @@ class AlarmReceiver : BroadcastReceiver() {
                         )
                     }
 
-                    // =====================================
-                    // 기존 복약 일정은 변경하지 않음
-                    // =====================================
-
-                    // alarms와 scheduleTime은 그대로 유지한다.
-                    // 해당 날짜에만 dailyAlarmOverrides 적용.
-
-                    // =====================================
-                    // 날짜별 변경 알람 저장
-                    // =====================================
-
                     val dailyOverrides =
                         getUpdatedDailyAlarmOverrides(
                             existingData = snapshot.get(
@@ -232,10 +222,6 @@ class AlarmReceiver : BroadcastReceiver() {
                             originalTime = originalTimeStr,
                             delayedTime = delayedTimeStr
                         )
-
-                    // =====================================
-                    // 날짜별 복용 상태 저장
-                    // =====================================
 
                     val dailyStatus =
                         getUpdatedDailyStatus(
@@ -251,13 +237,10 @@ class AlarmReceiver : BroadcastReceiver() {
                     val updates = hashMapOf<String, Any>(
                         "dailyAlarmOverrides" to dailyOverrides,
                         "dailyStatus" to dailyStatus,
-
-                        // 기존 통계 코드 호환
                         oldStatusKey to "DELAYED",
                         newStatusKey to "EXPECTED"
                     )
 
-                    // scheduleTime / alarms는 수정하지 않는다.
                     transaction.update(docRef, updates)
 
                     null
@@ -271,22 +254,12 @@ class AlarmReceiver : BroadcastReceiver() {
                                 "$originalTimeStr → $delayedTimeStr"
                     )
 
-                    // =====================================
-                    // 다음 날짜의 기존 기본 알람 취소
-                    // =====================================
-
-                    // 자정이 넘어간 경우 다음 날에 원래 시간으로
-                    // 예약되어 있던 기본 알람이 중복 실행되지 않도록 취소한다.
                     cancelScheduledAlarm(
                         context = context,
                         documentId = documentId,
                         date = newScheduleDate,
                         time = originalTimeStr
                     )
-
-                    // =====================================
-                    // 변경된 스누즈 알람 예약
-                    // =====================================
 
                     scheduleSnoozeAlarm(
                         context = context,
@@ -317,7 +290,6 @@ class AlarmReceiver : BroadcastReceiver() {
 
             } else {
 
-                // 문서 ID가 없는 예외적인 경우
                 scheduleSnoozeAlarm(
                     context = context,
                     medicineName = medicineName,
@@ -365,12 +337,75 @@ class AlarmReceiver : BroadcastReceiver() {
     }
 
     // =====================================
+    // 알람 소리 재생 서비스 시작
+    // =====================================
+
+    private fun startAlarmSoundService(context: Context) {
+
+        val intent = Intent(
+            context,
+            AlarmSoundService::class.java
+        ).apply {
+            action = AlarmSoundService.ACTION_PLAY
+        }
+
+        try {
+
+            ContextCompat.startForegroundService(
+                context,
+                intent
+            )
+
+            Log.d(
+                "MEDICINE_SOUND",
+                "알람 소리 서비스 실행 요청"
+            )
+
+        } catch (e: Exception) {
+
+            Log.e(
+                "MEDICINE_SOUND",
+                "알람 소리 서비스 실행 실패",
+                e
+            )
+        }
+    }
+
+    // =====================================
+    // 알람 소리 재생 서비스 중단
+    // =====================================
+
+    private fun stopAlarmSound(context: Context) {
+
+        val intent = Intent(
+            context,
+            AlarmSoundService::class.java
+        )
+
+        try {
+
+            context.stopService(intent)
+
+            Log.d(
+                "MEDICINE_SOUND",
+                "알람 소리 서비스 중단 요청"
+            )
+
+        } catch (e: Exception) {
+
+            Log.e(
+                "MEDICINE_SOUND",
+                "알람 소리 서비스 중단 실패",
+                e
+            )
+        }
+    }
+
+    // =====================================
     // 시간 포맷
     // =====================================
 
-    private fun formatCalendarTime(
-        calendar: Calendar
-    ): String {
+    private fun formatCalendarTime(calendar: Calendar): String {
 
         val hour = calendar.get(Calendar.HOUR_OF_DAY)
         val minute = calendar.get(Calendar.MINUTE)
@@ -433,15 +468,12 @@ class AlarmReceiver : BroadcastReceiver() {
             return
         }
 
-        // ScheduleAddActivity와 동일한 ID 생성 방식
         val alarmId = createAlarmId(
             documentId,
             date,
             time
         )
 
-        // PendingIntent 비교에는 action과 component가 사용된다.
-        // 기존 예약 알람과 동일한 형태로 생성한다.
         val alarmIntent = Intent(
             context,
             AlarmReceiver::class.java
@@ -511,12 +543,7 @@ class AlarmReceiver : BroadcastReceiver() {
 
             putExtra("medicine_name", medicineName)
             putExtra("medicine_time", delayedTimeStr)
-
-            putExtra(
-                "original_medicine_time",
-                originalTimeStr
-            )
-
+            putExtra("original_medicine_time", originalTimeStr)
             putExtra("medicine_type", medicineType)
             putExtra("group_id", groupId)
             putExtra("document_id", documentId)
@@ -539,8 +566,6 @@ class AlarmReceiver : BroadcastReceiver() {
             putExtra("notification_id", notificationId)
         }
 
-        // 스누즈 알람은 변경된 날짜와 시간으로 고유 ID 생성
-        // ScheduleAddActivity의 createAlarmId()와 동일한 방식
         val snoozeAlarmId =
             if (documentId.isNotBlank()) {
                 createAlarmId(
@@ -589,7 +614,6 @@ class AlarmReceiver : BroadcastReceiver() {
 
     // =====================================
     // 날짜별 알람 변경 정보
-    // dailyAlarmOverrides
     // =====================================
 
     private fun getUpdatedDailyAlarmOverrides(
@@ -628,9 +652,7 @@ class AlarmReceiver : BroadcastReceiver() {
             (result[date] as? MutableMap<String, Any>)
                 ?: mutableMapOf()
 
-        // 최초 복약 시간을 기준으로 변경 시간 기록
         dateMap[originalTime] = delayedTime
-
         result[date] = dateMap
 
         return result
@@ -675,7 +697,6 @@ class AlarmReceiver : BroadcastReceiver() {
             result[date] = copiedMap
         }
 
-        // 기존 날짜 상태
         val oldDateMap =
             (result[oldDate] as? MutableMap<String, Any>)
                 ?: mutableMapOf()
@@ -683,7 +704,6 @@ class AlarmReceiver : BroadcastReceiver() {
         oldDateMap[oldTime] = oldStatus
         result[oldDate] = oldDateMap
 
-        // 변경된 날짜 상태
         val newDateMap =
             (result[newDate] as? MutableMap<String, Any>)
                 ?: mutableMapOf()
@@ -775,6 +795,9 @@ class AlarmReceiver : BroadcastReceiver() {
         baseId: Int
     ) {
 
+        // 최초 알람과 스누즈 알람 모두 소리 서비스 시작
+        startAlarmSoundService(context)
+
         val notificationManager =
             context.getSystemService(
                 Context.NOTIFICATION_SERVICE
@@ -787,7 +810,11 @@ class AlarmReceiver : BroadcastReceiver() {
         ).apply {
 
             description = "약 복용 시간 알림"
-            enableLights(true)
+
+            // 시스템 알림음은 끄고 별도 서비스에서 소리 재생
+            setSound(null, null)
+
+            // 알림 진동 활성화
             enableVibration(true)
 
             lockscreenVisibility =
@@ -795,6 +822,26 @@ class AlarmReceiver : BroadcastReceiver() {
         }
 
         notificationManager.createNotificationChannel(channel)
+
+        // =====================================
+        // 다크 모드 / 라이트 모드 글자색 설정
+        // =====================================
+
+        val isDarkMode =
+            (context.resources.configuration.uiMode and
+                    Configuration.UI_MODE_NIGHT_MASK) ==
+                    Configuration.UI_MODE_NIGHT_YES
+
+        val textColor =
+            if (isDarkMode) {
+                Color.WHITE
+            } else {
+                Color.BLACK
+            }
+
+        // =====================================
+        // 알림 클릭 시 홈 화면 이동
+        // =====================================
 
         val clickIntent = Intent(
             context,
@@ -814,7 +861,10 @@ class AlarmReceiver : BroadcastReceiver() {
                     PendingIntent.FLAG_IMMUTABLE
         )
 
-        // 복용 완료
+        // =====================================
+        // 알림 버튼 PendingIntent
+        // =====================================
+
         val completePI = createActionPendingIntent(
             context, ACTION_COMPLETE, baseId + 1,
             medicineName, timeStr, medicineType,
@@ -822,7 +872,6 @@ class AlarmReceiver : BroadcastReceiver() {
             originalTimeStr, notificationId
         )
 
-        // 10분 뒤
         val snooze10PI = createActionPendingIntent(
             context, ACTION_SNOOZE_10, baseId + 2,
             medicineName, timeStr, medicineType,
@@ -830,7 +879,6 @@ class AlarmReceiver : BroadcastReceiver() {
             originalTimeStr, notificationId
         )
 
-        // 30분 뒤
         val snooze30PI = createActionPendingIntent(
             context, ACTION_SNOOZE_30, baseId + 3,
             medicineName, timeStr, medicineType,
@@ -838,13 +886,16 @@ class AlarmReceiver : BroadcastReceiver() {
             originalTimeStr, notificationId
         )
 
-        // 건너뛰기
         val skipPI = createActionPendingIntent(
             context, ACTION_SKIP, baseId + 4,
             medicineName, timeStr, medicineType,
             groupId, documentId, year, month, day,
             originalTimeStr, notificationId
         )
+
+        // =====================================
+        // 커스텀 알림 레이아웃
+        // =====================================
 
         val customLayout = RemoteViews(
             context.packageName,
@@ -854,6 +905,17 @@ class AlarmReceiver : BroadcastReceiver() {
             setTextViewText(
                 R.id.tvMessage,
                 "[$timeStr] $medicineName 복용해 주세요!"
+            )
+
+            // 다크 모드 / 라이트 모드에 따라 글자색 변경
+            setTextColor(
+                R.id.tvTitle,
+                textColor
+            )
+
+            setTextColor(
+                R.id.tvMessage,
+                textColor
             )
 
             setOnClickPendingIntent(
@@ -877,6 +939,10 @@ class AlarmReceiver : BroadcastReceiver() {
             )
         }
 
+        // =====================================
+        // 알림 생성
+        // =====================================
+
         val notification = NotificationCompat.Builder(
             context,
             CHANNEL_ID
@@ -893,9 +959,11 @@ class AlarmReceiver : BroadcastReceiver() {
             .setContentIntent(contentPendingIntent)
             .setFullScreenIntent(contentPendingIntent, true)
             .setAutoCancel(true)
-            .setDefaults(NotificationCompat.DEFAULT_ALL)
+            .setSilent(true)
+            .setDefaults(NotificationCompat.DEFAULT_VIBRATE)
             .build()
 
+        // Android 13 이상 알림 권한 확인
         if (
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(
@@ -903,6 +971,10 @@ class AlarmReceiver : BroadcastReceiver() {
                 Manifest.permission.POST_NOTIFICATIONS
             ) != PackageManager.PERMISSION_GRANTED
         ) {
+            Log.w(
+                "MEDICINE_NOTIFICATION",
+                "알림 권한 없음. 별도 알람 소리는 재생 요청됨."
+            )
             return
         }
 
@@ -952,12 +1024,7 @@ class AlarmReceiver : BroadcastReceiver() {
 
             putExtra("medicine_name", medicineName)
             putExtra("medicine_time", timeStr)
-
-            putExtra(
-                "original_medicine_time",
-                originalTimeStr
-            )
-
+            putExtra("original_medicine_time", originalTimeStr)
             putExtra("medicine_type", medicineType)
             putExtra("group_id", groupId)
             putExtra("document_id", documentId)
