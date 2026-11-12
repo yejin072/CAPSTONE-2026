@@ -1,0 +1,46 @@
+
+steps:
+  # 1. 이전에 빌드한 이미지 가져오기
+  - name: 'gcr.io/cloud-builders/docker'
+    entrypoint: 'bash'
+    args:
+      - '-c'
+      - 'docker pull asia-southeast1-docker.pkg.dev/project-885db365-0490-41bc-8e2/cloud-run-source-deploy/capstone-2026/capstone-2026:latest || exit 0'
+
+  # 2. 이전 이미지의 레이어 캐시를 이용해 빌드
+  - name: 'gcr.io/cloud-builders/docker'
+    args:
+      - 'build'
+      - '--cache-from=asia-southeast1-docker.pkg.dev/project-885db365-0490-41bc-8e2/cloud-run-source-deploy/capstone-2026/capstone-2026:latest'
+      - '-t'
+      - 'asia-southeast1-docker.pkg.dev/project-885db365-0490-41bc-8e2/cloud-run-source-deploy/capstone-2026/capstone-2026:$COMMIT_SHA'
+      - '-t'
+      - 'asia-southeast1-docker.pkg.dev/project-885db365-0490-41bc-8e2/cloud-run-source-deploy/capstone-2026/capstone-2026:latest'
+      - '-f'
+      - 'Server/Dockerfile'
+      - 'Server'
+
+  # 3. 커밋 버전 이미지 Push
+  - name: 'gcr.io/cloud-builders/docker'
+    args:
+      - 'push'
+      - 'asia-southeast1-docker.pkg.dev/project-885db365-0490-41bc-8e2/cloud-run-source-deploy/capstone-2026/capstone-2026:$COMMIT_SHA'
+
+  # 4. 최신 이미지 캐시용 태그 Push
+  - name: 'gcr.io/cloud-builders/docker'
+    args:
+      - 'push'
+      - 'asia-southeast1-docker.pkg.dev/project-885db365-0490-41bc-8e2/cloud-run-source-deploy/capstone-2026/capstone-2026:latest'
+
+  # 5. Cloud Run 배포
+  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
+    entrypoint: 'gcloud'
+    args:
+      - 'run'
+      - 'services'
+      - 'update'
+      - 'capstone-2026'
+      - '--platform=managed'
+      - '--image=asia-southeast1-docker.pkg.dev/project-885db365-0490-41bc-8e2/cloud-run-source-deploy/capstone-2026/capstone-2026:$COMMIT_SHA'
+      - '--region=asia-southeast1'
+      - '--quiet'
