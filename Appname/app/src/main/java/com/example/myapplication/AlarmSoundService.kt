@@ -96,7 +96,7 @@ class AlarmSoundService : Service() {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_pill)
             .setContentTitle("복약 알람")
-            .setContentText("복약 알림 소리를 재생하고 있습니다.")
+            .setContentText("복약 알람 서비스 실행중입니다.")
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setOngoing(true)

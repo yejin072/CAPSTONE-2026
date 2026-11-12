@@ -43,7 +43,7 @@ class AlarmReceiver : BroadcastReceiver() {
         private const val PREFS_NAME = "SchedulePrefs"
         private const val KEY_AUTO_DISMISS_START = "auto_dismiss_start_"
 
-        private const val CHANNEL_ID = "MEDICINE_CHANNEL_ID_ALARM_V2"
+        private const val CHANNEL_ID = "MEDICINE_CHANNEL_ID_ALARM_V3"
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -939,9 +939,10 @@ class AlarmReceiver : BroadcastReceiver() {
             )
         }
 
-        // =====================================
-        // 알림 생성
-        // =====================================
+
+// =====================================
+// 알림 생성
+// =====================================
 
         val notification = NotificationCompat.Builder(
             context,
@@ -953,15 +954,104 @@ class AlarmReceiver : BroadcastReceiver() {
             )
             .setCustomContentView(customLayout)
             .setCustomBigContentView(customLayout)
-            .setPriority(NotificationCompat.PRIORITY_MAX)
+
+            // 상단 팝업 표시를 위한 높은 우선순위
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+
+            // 복약 알림으로 분류
             .setCategory(NotificationCompat.CATEGORY_ALARM)
+
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setContentIntent(contentPendingIntent)
-            .setFullScreenIntent(contentPendingIntent, true)
+
+            // 상단 팝업에서도 커스텀 레이아웃 사용
+            .setCustomHeadsUpContentView(customLayout)
+
             .setAutoCancel(true)
-            .setSilent(true)
+
+            // setSilent(true)는 사용하지 않음
             .setDefaults(NotificationCompat.DEFAULT_VIBRATE)
+
             .build()
+
+// =====================================
+// 알림 권한 및 채널 확인
+// =====================================
+
+        if (
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            Log.w(
+                "MEDICINE_NOTIFICATION",
+                "알림 권한 없음"
+            )
+            return
+        }
+
+        try {
+
+            val notificationCompat =
+                NotificationManagerCompat.from(context)
+
+            val channelImportance =
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    notificationManager
+                        .getNotificationChannel(CHANNEL_ID)
+                        ?.importance
+                } else {
+                    null
+                }
+
+            Log.d(
+                "MEDICINE_NOTIFICATION",
+                "알림 허용 여부: ${notificationCompat.areNotificationsEnabled()}, " +
+                        "채널 중요도: $channelImportance"
+            )
+
+            if (!notificationCompat.areNotificationsEnabled()) {
+                Log.e(
+                    "MEDICINE_NOTIFICATION",
+                    "앱 알림이 비활성화되어 있습니다."
+                )
+                return
+            }
+
+            if (
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                channelImportance == NotificationManager.IMPORTANCE_NONE
+            ) {
+                Log.e(
+                    "MEDICINE_NOTIFICATION",
+                    "복약 알림 채널이 차단되어 있습니다."
+                )
+                return
+            }
+
+            notificationCompat.notify(
+                notificationId,
+                notification
+            )
+
+            Log.d(
+                "MEDICINE_NOTIFICATION",
+                "복약 알림 등록 성공: ID=$notificationId"
+            )
+
+            scheduleAutoDismiss(context, notificationId)
+
+        } catch (e: Exception) {
+
+            Log.e(
+                "MEDICINE_NOTIFICATION",
+                "알림 표시 실패",
+                e
+            )
+        }
+
 
         // Android 13 이상 알림 권한 확인
         if (
