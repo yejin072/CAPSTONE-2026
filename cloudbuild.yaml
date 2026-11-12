@@ -1,4 +1,6 @@
-
+options:
+  logging: CLOUD_LOGGING_ONLY
+  
 steps:
   # 1. 이전에 빌드한 이미지 가져오기
   - name: 'gcr.io/cloud-builders/docker'
