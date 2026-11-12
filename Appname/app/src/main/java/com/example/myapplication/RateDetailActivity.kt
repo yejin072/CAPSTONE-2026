@@ -1,4 +1,3 @@
-
 package com.example.myapplication
 
 import android.content.Intent
@@ -14,13 +13,14 @@ import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.SetOptions
 import java.text.SimpleDateFormat
-import java.util.ArrayList
 import java.util.Calendar
 import java.util.Date
-import java.util.HashMap
 import java.util.Locale
+import kotlin.math.roundToInt
 
 class RateDetailActivity : AppCompatActivity() {
 
@@ -59,6 +59,7 @@ class RateDetailActivity : AppCompatActivity() {
             return
         }
 
+        displayRate(0.0, createEmptyWeeklyList(generateMonthlyWeeks()))
         calculateRateFromSchedules()
     }
 
@@ -82,11 +83,11 @@ class RateDetailActivity : AppCompatActivity() {
         }
     }
 
-    private fun parseDate(dateString: String): Date? {
+    private fun parseDate(value: String): Date? {
         return try {
-            dateFormat().parse(dateString)
+            dateFormat().parse(value)
         } catch (e: Exception) {
-            Log.e("RateDebug", "날짜 파싱 실패: $dateString", e)
+            Log.e("RateDebug", "날짜 파싱 실패: $value", e)
             null
         }
     }
@@ -95,429 +96,361 @@ class RateDetailActivity : AppCompatActivity() {
         return dateFormat().format(date)
     }
 
-    private fun getTodayString(): String {
+    private fun todayString(): String {
         return formatDate(Date())
     }
 
-    private fun getMonthStartString(): String {
-        val calendar = Calendar.getInstance()
-        calendar.set(Calendar.DAY_OF_MONTH, 1)
-        return formatDate(calendar.time)
-    }
+    // 이번 달의 완전한 월요일~일요일 주차를 생성한다.
+    private fun generateMonthlyWeeks(): List<Pair<String, String>> {
+        val result = mutableListOf<Pair<String, String>>()
 
-    private fun getMonthEndString(): String {
-        val calendar = Calendar.getInstance()
-        calendar.set(Calendar.DAY_OF_MONTH, calendar.getActualMaximum(Calendar.DAY_OF_MONTH))
-        return formatDate(calendar.time)
-    }
-
-    // MyInfoActivity와 동일한 일정 날짜 계산
-    private fun getScheduleDates(
-        doc: DocumentSnapshot,
-        monthStart: String,
-        today: String
-    ): List<String> {
-
-        val savedDates = (doc.get("scheduleDates") as? List<*>)
-            ?.mapNotNull { it as? String }
-            ?.filter { it.isNotBlank() }
-            ?.distinct()
-            ?: emptyList()
-
-        val result = mutableListOf<String>()
-
-        if (savedDates.isNotEmpty()) {
-
-            for (dateString in savedDates) {
-                if (parseDate(dateString) == null) continue
-
-                if (dateString >= monthStart && dateString <= today) {
-                    result.add(dateString)
-                }
-            }
-
-        } else {
-
-            val startString = doc.getString("startDate")
-                ?: doc.getString("scheduleDate")
-                ?: return emptyList()
-
-            val endString = doc.getString("endDate")
-                ?: startString
-
-            val startDate = parseDate(startString) ?: return emptyList()
-            val endDate = parseDate(endString) ?: return emptyList()
-
-            val startCalendar = Calendar.getInstance().apply {
-                time = startDate
-            }
-
-            val endCalendar = Calendar.getInstance().apply {
-                time = endDate
-            }
-
-            val monthStartDate = parseDate(monthStart) ?: return emptyList()
-            val todayDate = parseDate(today) ?: return emptyList()
-
-            if (startCalendar.time.before(monthStartDate)) {
-                startCalendar.time = monthStartDate
-            }
-
-            if (endCalendar.time.after(todayDate)) {
-                endCalendar.time = todayDate
-            }
-
-            if (startCalendar.time.after(endCalendar.time)) {
-                return emptyList()
-            }
-
-            while (!startCalendar.time.after(endCalendar.time)) {
-                result.add(formatDate(startCalendar.time))
-                startCalendar.add(Calendar.DAY_OF_MONTH, 1)
-            }
-        }
-
-        return result.distinct().sorted()
-    }
-
-    private fun isTakenStatus(status: String): Boolean {
-        if (status.isBlank()) return false
-
-        val lowerStatus = status.trim().lowercase(Locale.KOREA)
-
-        return lowerStatus == "taken" ||
-                lowerStatus == "completed" ||
-                lowerStatus == "complete" ||
-                lowerStatus == "done" ||
-                lowerStatus == "true" ||
-                status.contains("완료", true) ||
-                status.contains("성공", true)
-    }
-
-    private fun isAlarmTaken(
-        doc: DocumentSnapshot,
-        alarmTime: String
-    ): Boolean {
-
-        val statusKey = "status_" +
-                alarmTime.trim()
-                    .replace(":", "_")
-                    .replace(" ", "_")
-
-        val alarmStatus = doc.get(statusKey)?.toString() ?: ""
-
-        if (isTakenStatus(alarmStatus)) {
-            return true
-        }
-
-        val generalStatus = doc.getString("status") ?: ""
-        return isTakenStatus(generalStatus)
-    }
-
-    // 월요일~일요일 기준으로 주차 생성
-    // 첫 번째 월요일 이전 날짜는 주차 통계에서 제외
-    // 주차의 날짜 범위는 일요일까지 표시
-    private fun generateDynamicMonthWeeks(): ArrayList<HashMap<String, Any>> {
-
-        val result = ArrayList<HashMap<String, Any>>()
-
-        val monthStart = parseDate(getMonthStartString()) ?: return result
-        val monthEnd = parseDate(getMonthEndString()) ?: return result
+        val now = Calendar.getInstance()
+        val month = now.get(Calendar.MONTH)
+        val year = now.get(Calendar.YEAR)
 
         val calendar = Calendar.getInstance().apply {
-            time = monthStart
-            set(Calendar.HOUR_OF_DAY, 0)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
+            set(Calendar.DAY_OF_MONTH, 1)
         }
 
-        // 해당 월의 첫 번째 월요일 찾기
         while (calendar.get(Calendar.DAY_OF_WEEK) != Calendar.MONDAY) {
             calendar.add(Calendar.DAY_OF_MONTH, 1)
         }
 
-        // 월요일부터 일요일까지 완전한 주차만 생성
-        while (true) {
+        while (
+            calendar.get(Calendar.MONTH) == month &&
+            calendar.get(Calendar.YEAR) == year
+        ) {
+            val start = calendar.clone() as Calendar
+            val end = calendar.clone() as Calendar
+            end.add(Calendar.DAY_OF_MONTH, 6)
 
-            val weekStart = calendar.clone() as Calendar
-
-            val weekEnd = calendar.clone() as Calendar
-            weekEnd.add(Calendar.DAY_OF_MONTH, 6)
-
-            // 해당 월 안에 일요일까지 포함되지 않으면 종료
-            if (weekEnd.time.after(monthEnd)) {
+            if (
+                end.get(Calendar.MONTH) != month ||
+                end.get(Calendar.YEAR) != year
+            ) {
                 break
             }
 
-            val item = HashMap<String, Any>()
+            result.add(
+                Pair(
+                    formatDate(start.time),
+                    formatDate(end.time)
+                )
+            )
 
-            item["startdate"] = formatDate(weekStart.time)
-            item["enddate"] = formatDate(weekEnd.time)
-            item["scheduled"] = 0
-            item["taken"] = 0
-
-            result.add(item)
-
-            // 다음 주 월요일
             calendar.add(Calendar.DAY_OF_MONTH, 7)
         }
 
         return result
     }
 
-    private fun createEmptyWeeklyRateList(
-        monthWeeks: ArrayList<HashMap<String, Any>>
-    ): ArrayList<HashMap<String, Any>> {
+    // scheduleDates가 있으면 저장된 날짜를 사용한다.
+    // 없으면 startDate~endDate를 사용한다.
+    // 오늘 이후 날짜는 집계하지 않는다.
+    private fun getScheduleDates(
+        doc: DocumentSnapshot,
+        reportStart: String,
+        reportEnd: String,
+        today: String
+    ): List<String> {
 
-        val result = ArrayList<HashMap<String, Any>>()
+        val effectiveEnd = minOf(reportEnd, today)
+        if (reportStart > effectiveEnd) return emptyList()
 
-        for (week in monthWeeks) {
-            val map = HashMap<String, Any>()
+        val savedDates = (doc.get("scheduleDates") as? List<*>)
+            ?.mapNotNull { it as? String }
+            ?.filter { it.isNotBlank() && parseDate(it) != null }
+            ?.distinct()
 
-            map["startdate"] = week["startdate"]!!
-            map["enddate"] = week["enddate"]!!
-            map["rate"] = 0.0
-            map["scheduled"] = 0
-            map["taken"] = 0
+        if (!savedDates.isNullOrEmpty()) {
+            return savedDates
+                .filter { it >= reportStart && it <= effectiveEnd }
+                .sorted()
+        }
 
-            result.add(map)
+        val startString = doc.getString("startDate")
+            ?: doc.getString("scheduleDate")
+            ?: return emptyList()
+
+        val endString = doc.getString("endDate") ?: startString
+
+        val startDate = parseDate(startString) ?: return emptyList()
+        val endDate = parseDate(endString) ?: return emptyList()
+        val rangeStart = parseDate(reportStart) ?: return emptyList()
+        val rangeEnd = parseDate(effectiveEnd) ?: return emptyList()
+
+        val start = Calendar.getInstance().apply {
+            time = if (startDate.before(rangeStart)) rangeStart else startDate
+        }
+
+        val end = Calendar.getInstance().apply {
+            time = if (endDate.after(rangeEnd)) rangeEnd else endDate
+        }
+
+        if (start.time.after(end.time)) return emptyList()
+
+        val result = mutableListOf<String>()
+
+        while (!start.time.after(end.time)) {
+            result.add(formatDate(start.time))
+            start.add(Calendar.DAY_OF_MONTH, 1)
         }
 
         return result
     }
 
-    private fun addToWeeklyStats(
-        dateString: String,
-        isCompleted: Boolean,
-        weeklyStats: ArrayList<HashMap<String, Any>>
-    ) {
+    private fun getMedicineAlarmTimes(doc: DocumentSnapshot): List<String> {
+        val alarms = (doc.get("alarms") as? List<*>)
+            ?.mapNotNull { it as? String }
+            ?.map { it.trim() }
+            ?.filter { it.isNotBlank() && it != "시간 미정" }
+            ?.distinct()
+            ?: emptyList()
 
-        val date = parseDate(dateString) ?: return
+        if (alarms.isNotEmpty()) return alarms
 
-        for (weekMap in weeklyStats) {
+        val scheduleTime = doc.getString("scheduleTime")?.trim()
 
-            val startDate = parseDate(
-                weekMap["startdate"] as String
-            )
-
-            val endDate = parseDate(
-                weekMap["enddate"] as String
-            )
-
-            if (startDate != null && endDate != null) {
-
-                if (!date.before(startDate) && !date.after(endDate)) {
-
-                    val scheduled =
-                        (weekMap["scheduled"] as? Number)?.toInt() ?: 0
-
-                    val taken =
-                        (weekMap["taken"] as? Number)?.toInt() ?: 0
-
-                    weekMap["scheduled"] = scheduled + 1
-
-                    if (isCompleted) {
-                        weekMap["taken"] = taken + 1
-                    }
-
-                    break
-                }
-            }
+        return if (!scheduleTime.isNullOrBlank() && scheduleTime != "시간 미정") {
+            listOf(scheduleTime)
+        } else {
+            emptyList()
         }
     }
 
-    private fun calculateRateFromSchedules() {
+    // dailyStatus[날짜][원래 알람 시간]만 사용한다.
+    private fun getDailyStatus(
+        doc: DocumentSnapshot,
+        date: String,
+        originalTime: String
+    ): String {
 
-        val currentUser = auth.currentUser ?: run {
+        val dailyStatus = doc.get("dailyStatus") as? Map<*, *>
+            ?: return ""
+
+        val dateStatus = dailyStatus[date] as? Map<*, *>
+            ?: return ""
+
+        return dateStatus[originalTime]
+            ?.toString()
+            ?.trim()
+            ?.uppercase(Locale.KOREA)
+            ?: ""
+    }
+
+    // 삭제된 원래 알람 또는 변경된 알람은 집계에서 제외한다.
+    private fun isDeletedAlarm(
+        doc: DocumentSnapshot,
+        date: String,
+        originalTime: String
+    ): Boolean {
+
+        val deletedAlarms = doc.get("deletedAlarms") as? Map<*, *>
+
+        val deletedTimes = (deletedAlarms?.get(date) as? List<*>)
+            ?.mapNotNull { it?.toString() }
+            ?: emptyList()
+
+        val overrides = doc.get("dailyAlarmOverrides") as? Map<*, *>
+        val dateOverrides = overrides?.get(date) as? Map<*, *>
+        val changedTime = dateOverrides?.get(originalTime)?.toString()
+
+        return originalTime in deletedTimes ||
+                (!changedTime.isNullOrBlank() && changedTime in deletedTimes)
+    }
+
+    private fun createEmptyWeeklyList(
+        weeks: List<Pair<String, String>>
+    ): ArrayList<HashMap<String, Any>> {
+
+        val result = ArrayList<HashMap<String, Any>>()
+
+        for (week in weeks) {
+            result.add(
+                hashMapOf(
+                    "startdate" to week.first,
+                    "enddate" to week.second,
+                    "scheduled" to 0,
+                    "taken" to 0,
+                    "rate" to 0.0
+                )
+            )
+        }
+
+        return result
+    }
+
+    private fun calculateRateFromSchedules() {
+        val userId = auth.currentUser?.uid ?: run {
             moveToLogin()
             return
         }
 
-        val userId = currentUser.uid
+        val weeks = generateMonthlyWeeks()
 
-        val initialWeeks = generateDynamicMonthWeeks()
+        if (weeks.isEmpty()) {
+            Log.w("RateDebug", "이번 달에 집계할 완전한 주차가 없습니다.")
+            displayRate(0.0, createEmptyWeeklyList(weeks))
+            return
+        }
 
-        displayRate(
-            0.0,
-            createEmptyWeeklyRateList(initialWeeks)
-        )
+        val today = todayString()
+        val reportStart = weeks.first().first
+        val reportEnd = weeks.last().second
 
-        val monthStart = getMonthStartString()
-        val today = getTodayString()
-
-        Log.d(
-            "RateDebug",
-            "복용률 계산 시작 / UID: $userId / 기간: $monthStart ~ $today"
-        )
+        val weeklyScheduled = MutableList(weeks.size) { 0 }
+        val weeklyTaken = MutableList(weeks.size) { 0 }
 
         db.collection("medicationsSchedules")
             .whereEqualTo("userId", userId)
             .get()
             .addOnSuccessListener { documents ->
 
-                if (!isSameUser(userId)) {
-                    return@addOnSuccessListener
-                }
+                if (!isSameUser(userId)) return@addOnSuccessListener
 
-                var monthlyScheduled = 0
-                var monthlyTaken = 0
-
-                val weeklyStats = generateDynamicMonthWeeks()
+                var scheduledCount = 0
+                var takenCount = 0
 
                 Log.d(
                     "RateDebug",
-                    "조회된 일정 개수: ${documents.size()}"
+                    "조회된 일정 수=${documents.size()}, 기간=$reportStart~$reportEnd, 오늘=$today"
                 )
 
                 for (doc in documents) {
-
                     if (doc.getString("userId") != userId) continue
 
                     val type = doc.getString("type") ?: ""
-
-                    // 병원 일정은 복용률에서 제외
-                    if (
-                        type.equals("hospital", true) ||
-                        type.equals("병원", true)
-                    ) {
+                    if (!type.equals("medicine", ignoreCase = true)) {
                         continue
                     }
 
-                    val alarms = (doc.get("alarms") as? List<*>)
-                        ?.mapNotNull { it as? String }
-                        ?.filter { it.isNotBlank() }
-                        ?: emptyList()
+                    val alarms = getMedicineAlarmTimes(doc)
+                    if (alarms.isEmpty()) continue
 
                     val dates = getScheduleDates(
-                        doc,
-                        monthStart,
-                        today
+                        doc = doc,
+                        reportStart = reportStart,
+                        reportEnd = reportEnd,
+                        today = today
                     )
 
-                    if (dates.isEmpty()) continue
+                    for (date in dates) {
+                        val weekIndex = weeks.indexOfFirst {
+                            date >= it.first && date <= it.second
+                        }
 
-                    for (dateString in dates) {
+                        if (weekIndex == -1) continue
 
-                        if (alarms.isNotEmpty()) {
+                        for (originalTime in alarms) {
 
-                            for (alarmTime in alarms) {
-
-                                monthlyScheduled++
-
-                                val completed = isAlarmTaken(
-                                    doc,
-                                    alarmTime
-                                )
-
-                                if (completed) {
-                                    monthlyTaken++
-                                }
-
-                                addToWeeklyStats(
-                                    dateString = dateString,
-                                    isCompleted = completed,
-                                    weeklyStats = weeklyStats
-                                )
+                            if (isDeletedAlarm(doc, date, originalTime)) {
+                                continue
                             }
 
-                        } else {
+                            val status = getDailyStatus(
+                                doc,
+                                date,
+                                originalTime
+                            )
 
-                            monthlyScheduled++
-
-                            val status = doc.getString("status") ?: ""
-                            val completed = isTakenStatus(status)
-
-                            if (completed) {
-                                monthlyTaken++
+                            if (status == "DELETED") {
+                                continue
                             }
 
-                            addToWeeklyStats(
-                                dateString = dateString,
-                                isCompleted = completed,
-                                weeklyStats = weeklyStats
+                            // 유효한 원래 알람은 예정 횟수에 포함한다.
+                            scheduledCount++
+                            weeklyScheduled[weekIndex]++
+
+                            // COMPLETED만 완료 횟수에 포함한다.
+                            if (status == "COMPLETED") {
+                                takenCount++
+                                weeklyTaken[weekIndex]++
+                            }
+
+                            Log.d(
+                                "RateDebug",
+                                "집계: 날짜=$date, 시간=$originalTime, 상태=$status"
                             )
                         }
                     }
                 }
 
-                val monthlyRate = if (monthlyScheduled > 0) {
-                    monthlyTaken.toDouble() /
-                            monthlyScheduled.toDouble() * 100.0
+                // 월간 달성률 = 월간 완료 횟수 / 월간 예정 횟수 * 100
+                val monthlyRate = if (scheduledCount > 0) {
+                    takenCount.toDouble() / scheduledCount.toDouble() * 100.0
                 } else {
                     0.0
                 }
 
-                val finalWeeklyList =
-                    ArrayList<HashMap<String, Any>>()
+                val finalWeeklyList = ArrayList<HashMap<String, Any>>()
+                val firestoreWeeklyStats = hashMapOf<String, Any>()
 
-                for (weekMap in weeklyStats) {
+                for (index in weeks.indices) {
+                    val weekScheduled = weeklyScheduled[index]
+                    val weekTaken = weeklyTaken[index]
 
-                    val scheduled =
-                        (weekMap["scheduled"] as? Number)?.toInt() ?: 0
-
-                    val taken =
-                        (weekMap["taken"] as? Number)?.toInt() ?: 0
-
-                    val weeklyRate = if (scheduled > 0) {
-                        taken.toDouble() / scheduled.toDouble() * 100.0
+                    val weekRate = if (weekScheduled > 0) {
+                        weekTaken.toDouble() / weekScheduled.toDouble() * 100.0
                     } else {
                         0.0
                     }
 
-                    val resultMap = HashMap<String, Any>()
+                    val start = weeks[index].first
+                    val end = weeks[index].second
 
-                    resultMap["startdate"] = weekMap["startdate"]!!
-                    resultMap["enddate"] = weekMap["enddate"]!!
-                    resultMap["rate"] = weeklyRate
-                    resultMap["scheduled"] = scheduled
-                    resultMap["taken"] = taken
+                    val weeklyData = hashMapOf<String, Any>(
+                        "startdate" to start,
+                        "enddate" to end,
+                        "scheduled" to weekScheduled,
+                        "taken" to weekTaken,
+                        "rate" to weekRate
+                    )
 
-                    finalWeeklyList.add(resultMap)
+                    finalWeeklyList.add(weeklyData)
+                    firestoreWeeklyStats["week${index + 1}"] = weeklyData
+
+                    Log.d(
+                        "RateDebug",
+                        "${index + 1}주차: 예정=$weekScheduled, 완료=$weekTaken, " +
+                                "달성률=${weekRate.roundToInt()}%"
+                    )
                 }
 
-                if (!isSameUser(userId)) {
-                    return@addOnSuccessListener
-                }
+                if (!isSameUser(userId)) return@addOnSuccessListener
+
+                displayRate(monthlyRate, finalWeeklyList)
+
+                val monthlyRateInt = monthlyRate
+                    .roundToInt()
+                    .coerceIn(0, 100)
 
                 Log.d(
                     "RateDebug",
-                    "예정: $monthlyScheduled / " +
-                            "완료: $monthlyTaken / " +
-                            "월간 복용률: ${monthlyRate.toInt()}%"
+                    "월간 결과: 예정=$scheduledCount, 완료=$takenCount, " +
+                            "달성률=$monthlyRateInt%"
                 )
 
-                for ((index, week) in finalWeeklyList.withIndex()) {
-                    Log.d(
-                        "RateDebug",
-                        "${index + 1}주차 " +
-                                "(${week["startdate"]} ~ ${week["enddate"]}) " +
-                                "예정: ${week["scheduled"]} / " +
-                                "완료: ${week["taken"]} / " +
-                                "복용률: ${week["rate"]}%"
-                    )
-                }
+                val rateData = hashMapOf<String, Any>(
+                    "userId" to userId,
+                    "monthlyScheduled" to scheduledCount,
+                    "monthlyTaken" to takenCount,
+                    "monthlyRate" to monthlyRateInt,
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                    "weeklyStats" to firestoreWeeklyStats
+                )
 
-                displayRate(monthlyRate, finalWeeklyList)
+                db.collection("medicationrates")
+                    .document(userId)
+                    .set(rateData, SetOptions.merge())
+                    .addOnSuccessListener {
+                        Log.d("RateDebug", "달성률 Firestore 저장 성공")
+                    }
+                    .addOnFailureListener { e ->
+                        Log.e("RateDebug", "달성률 Firestore 저장 실패", e)
+                    }
             }
             .addOnFailureListener { e ->
-
-                Log.e(
-                    "RateDebug",
-                    "Firestore 복용률 조회 실패",
-                    e
-                )
-
-                if (!isSameUser(userId)) {
-                    return@addOnFailureListener
-                }
-
-                displayRate(
-                    0.0,
-                    createEmptyWeeklyRateList(
-                        generateDynamicMonthWeeks()
-                    )
-                )
+                Log.e("RateDebug", "복약 일정 조회 실패", e)
             }
     }
 
@@ -525,13 +458,12 @@ class RateDetailActivity : AppCompatActivity() {
         monthlyRate: Double,
         weeklyList: ArrayList<HashMap<String, Any>>
     ) {
-
         val safeRate = monthlyRate.coerceIn(0.0, 100.0)
-        val rateInt = Math.round(safeRate).toInt()
-        val formattedMonthly = "$rateInt%"
+        val rateInt = safeRate.roundToInt()
+        val formattedRate = "$rateInt%"
 
-        tvMonthlyRateCenter.text = formattedMonthly
-        tvMonthlyRateText.text = formattedMonthly
+        tvMonthlyRateCenter.text = formattedRate
+        tvMonthlyRateText.text = formattedRate
 
         donutView.setPercentage(safeRate.toFloat())
 
@@ -548,27 +480,21 @@ class RateDetailActivity : AppCompatActivity() {
     private fun buildWeeklyBarCharts(
         weeklyList: ArrayList<HashMap<String, Any>>
     ) {
-
         weeklyBarContainer.removeAllViews()
 
-        for (i in weeklyList.indices) {
-
-            val item = weeklyList[i]
+        for (index in weeklyList.indices) {
+            val item = weeklyList[index]
 
             val start = item["startdate"] as? String ?: ""
             val end = item["enddate"] as? String ?: ""
 
-            val weekTitle = "${i + 1}주차 ($start ~ $end)"
+            val scheduled = (item["scheduled"] as? Number)?.toInt() ?: 0
+            val taken = (item["taken"] as? Number)?.toInt() ?: 0
 
-            val rateObj = item["rate"]
+            val rate = ((item["rate"] as? Number)?.toDouble() ?: 0.0)
+                .coerceIn(0.0, 100.0)
 
-            val rate = if (rateObj is Number) {
-                rateObj.toDouble().coerceIn(0.0, 100.0)
-            } else {
-                0.0
-            }
-
-            val weekItemLayout = LinearLayout(this).apply {
+            val weekLayout = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
 
                 layoutParams = LinearLayout.LayoutParams(
@@ -579,7 +505,7 @@ class RateDetailActivity : AppCompatActivity() {
                 }
             }
 
-            val headerLayout = LinearLayout(this).apply {
+            val header = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
 
                 layoutParams = LinearLayout.LayoutParams(
@@ -590,15 +516,11 @@ class RateDetailActivity : AppCompatActivity() {
                 }
             }
 
-            val tvWeekLabel = TextView(this).apply {
-                text = weekTitle
+            val weekLabel = TextView(this).apply {
+                text = "${index + 1}주차 ($start ~ $end)"
                 textSize = 17f
                 setTextColor(Color.parseColor("#222222"))
-
-                setTypeface(
-                    null,
-                    android.graphics.Typeface.BOLD
-                )
+                setTypeface(null, android.graphics.Typeface.BOLD)
 
                 layoutParams = LinearLayout.LayoutParams(
                     0,
@@ -607,24 +529,19 @@ class RateDetailActivity : AppCompatActivity() {
                 )
             }
 
-            val tvRateValue = TextView(this).apply {
-                text = "${Math.round(rate).toInt()}%"
+            val rateLabel = TextView(this).apply {
+                text = "${rate.roundToInt()}%"
                 textSize = 18f
-
-                setTypeface(
-                    null,
-                    android.graphics.Typeface.BOLD
-                )
-
+                setTypeface(null, android.graphics.Typeface.BOLD)
                 setTextColor(Color.parseColor("#2B3E88"))
             }
 
-            headerLayout.addView(tvWeekLabel)
-            headerLayout.addView(tvRateValue)
+            header.addView(weekLabel)
+            header.addView(rateLabel)
+            weekLayout.addView(header)
 
-            weekItemLayout.addView(headerLayout)
-
-            val barTrack = LinearLayout(this).apply {
+            // countLabel은 만들지 않는다. 주차 제목, 퍼센트, 막대만 표시한다.
+            val track = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
 
                 layoutParams = LinearLayout.LayoutParams(
@@ -639,35 +556,41 @@ class RateDetailActivity : AppCompatActivity() {
                 }
             }
 
-            val fillPercent = rate / 100.0
+            val fillRatio = (rate / 100.0).toFloat()
+            val emptyRatio = 1f - fillRatio
 
-            val barFill = LinearLayout(this).apply {
-                layoutParams = LinearLayout.LayoutParams(
-                    0,
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    fillPercent.toFloat()
-                )
+            if (fillRatio > 0f) {
+                val fill = LinearLayout(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(
+                        0,
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        fillRatio
+                    )
 
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.RECTANGLE
-                    cornerRadius = 13f
-                    setColor(Color.parseColor("#2B3E88"))
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.RECTANGLE
+                        cornerRadius = 13f
+                        setColor(Color.parseColor("#2B3E88"))
+                    }
                 }
+
+                track.addView(fill)
             }
 
-            val barEmpty = LinearLayout(this).apply {
-                layoutParams = LinearLayout.LayoutParams(
-                    0,
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    (1.0 - fillPercent).toFloat()
-                )
+            if (emptyRatio > 0f) {
+                val empty = LinearLayout(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(
+                        0,
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        emptyRatio
+                    )
+                }
+
+                track.addView(empty)
             }
 
-            barTrack.addView(barFill)
-            barTrack.addView(barEmpty)
-
-            weekItemLayout.addView(barTrack)
-            weeklyBarContainer.addView(weekItemLayout)
+            weekLayout.addView(track)
+            weeklyBarContainer.addView(weekLayout)
         }
     }
 }
