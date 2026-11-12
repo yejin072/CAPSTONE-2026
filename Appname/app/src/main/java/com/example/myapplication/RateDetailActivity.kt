@@ -144,18 +144,33 @@ class RateDetailActivity : AppCompatActivity() {
         return result
     }
 
-    // scheduleDates가 있으면 저장된 날짜를 사용한다.
-    // 없으면 startDate~endDate를 사용한다.
-    // 오늘 이후 날짜는 집계하지 않는다.
+    // 월간 통계는 해당 월 1일~말일 전체를 사용한다.
+    private fun getCurrentMonthRange(): Pair<String, String> {
+        val startCalendar = Calendar.getInstance().apply {
+            set(Calendar.DAY_OF_MONTH, 1)
+        }
+
+        val endCalendar = Calendar.getInstance().apply {
+            set(Calendar.DAY_OF_MONTH, 1)
+            set(Calendar.DAY_OF_MONTH, getActualMaximum(Calendar.DAY_OF_MONTH))
+        }
+
+        return Pair(
+            formatDate(startCalendar.time),
+            formatDate(endCalendar.time)
+        )
+    }
+
+    // 저장된 scheduleDates 또는 startDate~endDate에서
+    // 통계 기간에 해당하는 날짜를 가져온다.
+    // 미래 날짜도 분모 집계를 위해 포함한다.
     private fun getScheduleDates(
         doc: DocumentSnapshot,
         reportStart: String,
-        reportEnd: String,
-        today: String
+        reportEnd: String
     ): List<String> {
 
-        val effectiveEnd = minOf(reportEnd, today)
-        if (reportStart > effectiveEnd) return emptyList()
+        if (reportStart > reportEnd) return emptyList()
 
         val savedDates = (doc.get("scheduleDates") as? List<*>)
             ?.mapNotNull { it as? String }
@@ -164,7 +179,7 @@ class RateDetailActivity : AppCompatActivity() {
 
         if (!savedDates.isNullOrEmpty()) {
             return savedDates
-                .filter { it >= reportStart && it <= effectiveEnd }
+                .filter { it >= reportStart && it <= reportEnd }
                 .sorted()
         }
 
@@ -177,7 +192,7 @@ class RateDetailActivity : AppCompatActivity() {
         val startDate = parseDate(startString) ?: return emptyList()
         val endDate = parseDate(endString) ?: return emptyList()
         val rangeStart = parseDate(reportStart) ?: return emptyList()
-        val rangeEnd = parseDate(effectiveEnd) ?: return emptyList()
+        val rangeEnd = parseDate(reportEnd) ?: return emptyList()
 
         val start = Calendar.getInstance().apply {
             time = if (startDate.before(rangeStart)) rangeStart else startDate
@@ -218,7 +233,7 @@ class RateDetailActivity : AppCompatActivity() {
         }
     }
 
-    // dailyStatus[날짜][원래 알람 시간]만 사용한다.
+    // dailyStatus[날짜][원래 알람 시간]을 확인한다.
     private fun getDailyStatus(
         doc: DocumentSnapshot,
         date: String,
@@ -287,17 +302,12 @@ class RateDetailActivity : AppCompatActivity() {
         }
 
         val weeks = generateMonthlyWeeks()
-
-        if (weeks.isEmpty()) {
-            Log.w("RateDebug", "이번 달에 집계할 완전한 주차가 없습니다.")
-            displayRate(0.0, createEmptyWeeklyList(weeks))
-            return
-        }
-
         val today = todayString()
-        val reportStart = weeks.first().first
-        val reportEnd = weeks.last().second
 
+        // 월간 통계 범위: 해당 월 1일~말일 전체
+        val (monthStart, monthEnd) = getCurrentMonthRange()
+
+        // 주간 통계는 각 주차별로 별도 집계한다.
         val weeklyScheduled = MutableList(weeks.size) { 0 }
         val weeklyTaken = MutableList(weeks.size) { 0 }
 
@@ -305,15 +315,15 @@ class RateDetailActivity : AppCompatActivity() {
             .whereEqualTo("userId", userId)
             .get()
             .addOnSuccessListener { documents ->
-
                 if (!isSameUser(userId)) return@addOnSuccessListener
 
-                var scheduledCount = 0
-                var takenCount = 0
+                var monthlyScheduled = 0
+                var monthlyTaken = 0
 
                 Log.d(
                     "RateDebug",
-                    "조회된 일정 수=${documents.size()}, 기간=$reportStart~$reportEnd, 오늘=$today"
+                    "조회된 일정 수=${documents.size()}, " +
+                            "월간 기간=$monthStart~$monthEnd, 오늘=$today"
                 )
 
                 for (doc in documents) {
@@ -327,19 +337,17 @@ class RateDetailActivity : AppCompatActivity() {
                     val alarms = getMedicineAlarmTimes(doc)
                     if (alarms.isEmpty()) continue
 
+                    // 월 전체 날짜를 가져오므로 미래 일정도 포함된다.
                     val dates = getScheduleDates(
                         doc = doc,
-                        reportStart = reportStart,
-                        reportEnd = reportEnd,
-                        today = today
+                        reportStart = monthStart,
+                        reportEnd = monthEnd
                     )
 
                     for (date in dates) {
                         val weekIndex = weeks.indexOfFirst {
                             date >= it.first && date <= it.second
                         }
-
-                        if (weekIndex == -1) continue
 
                         for (originalTime in alarms) {
 
@@ -357,27 +365,38 @@ class RateDetailActivity : AppCompatActivity() {
                                 continue
                             }
 
-                            // 유효한 원래 알람은 예정 횟수에 포함한다.
-                            scheduledCount++
-                            weeklyScheduled[weekIndex]++
+                            // 1. 월간 분모: 해당 월에 예정된 모든 유효 알람
+                            // 미래 날짜도 포함한다.
+                            monthlyScheduled++
 
-                            // COMPLETED만 완료 횟수에 포함한다.
-                            if (status == "COMPLETED") {
-                                takenCount++
-                                weeklyTaken[weekIndex]++
+                            // 2. 월간 분자: 오늘까지 실제 완료된 알람만 포함
+                            if (date <= today && status == "COMPLETED") {
+                                monthlyTaken++
+                            }
+
+                            // 3. 주간 분모와 분자도 별도로 집계한다.
+                            // 기존 주간 차트에 해당하는 날짜만 반영한다.
+                            if (weekIndex != -1) {
+                                weeklyScheduled[weekIndex]++
+
+                                if (date <= today && status == "COMPLETED") {
+                                    weeklyTaken[weekIndex]++
+                                }
                             }
 
                             Log.d(
                                 "RateDebug",
-                                "집계: 날짜=$date, 시간=$originalTime, 상태=$status"
+                                "집계: 날짜=$date, 시간=$originalTime, " +
+                                        "상태=$status, 주차=${weekIndex + 1}, " +
+                                        "오늘=$today"
                             )
                         }
                     }
                 }
 
                 // 월간 달성률 = 월간 완료 횟수 / 월간 예정 횟수 * 100
-                val monthlyRate = if (scheduledCount > 0) {
-                    takenCount.toDouble() / scheduledCount.toDouble() * 100.0
+                val monthlyRate = if (monthlyScheduled > 0) {
+                    monthlyTaken.toDouble() / monthlyScheduled.toDouble() * 100.0
                 } else {
                     0.0
                 }
@@ -426,14 +445,15 @@ class RateDetailActivity : AppCompatActivity() {
 
                 Log.d(
                     "RateDebug",
-                    "월간 결과: 예정=$scheduledCount, 완료=$takenCount, " +
+                    "월간 결과: 기간=$monthStart~$monthEnd, " +
+                            "예정=$monthlyScheduled, 완료=$monthlyTaken, " +
                             "달성률=$monthlyRateInt%"
                 )
 
                 val rateData = hashMapOf<String, Any>(
                     "userId" to userId,
-                    "monthlyScheduled" to scheduledCount,
-                    "monthlyTaken" to takenCount,
+                    "monthlyScheduled" to monthlyScheduled,
+                    "monthlyTaken" to monthlyTaken,
                     "monthlyRate" to monthlyRateInt,
                     "updatedAt" to FieldValue.serverTimestamp(),
                     "weeklyStats" to firestoreWeeklyStats
@@ -488,15 +508,11 @@ class RateDetailActivity : AppCompatActivity() {
             val start = item["startdate"] as? String ?: ""
             val end = item["enddate"] as? String ?: ""
 
-            val scheduled = (item["scheduled"] as? Number)?.toInt() ?: 0
-            val taken = (item["taken"] as? Number)?.toInt() ?: 0
-
             val rate = ((item["rate"] as? Number)?.toDouble() ?: 0.0)
                 .coerceIn(0.0, 100.0)
 
             val weekLayout = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
@@ -507,7 +523,6 @@ class RateDetailActivity : AppCompatActivity() {
 
             val header = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
-
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
@@ -540,10 +555,9 @@ class RateDetailActivity : AppCompatActivity() {
             header.addView(rateLabel)
             weekLayout.addView(header)
 
-            // countLabel은 만들지 않는다. 주차 제목, 퍼센트, 막대만 표시한다.
+            // 주차 제목, 퍼센트, 막대만 표시한다.
             val track = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
-
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     26
