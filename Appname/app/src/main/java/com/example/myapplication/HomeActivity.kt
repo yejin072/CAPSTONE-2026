@@ -73,6 +73,74 @@ class HomeActivity : AppCompatActivity() {
         var status: String
     )
 
+    // =====================================
+// 로그인한 사용자의 이름 불러오기
+// =====================================
+
+    private fun loadUserNameFromFirestore() {
+
+        val currentUser = FirebaseAuth.getInstance().currentUser
+
+        val nameText = findViewById<TextView>(R.id.nameText)
+
+        if (currentUser == null) {
+            nameText?.text = "사용자님"
+            return
+        }
+
+        val userId = currentUser.uid
+
+        // 이름 조회 중 잘못된 기본 이름이 표시되지 않도록 설정
+        nameText?.text = "사용자님"
+
+        FirebaseFirestore.getInstance()
+            .collection("users")
+            .document(userId)
+            .get()
+            .addOnSuccessListener { document ->
+
+                // 조회 도중 로그인 계정이 바뀌었으면 중단
+                if (FirebaseAuth.getInstance().currentUser?.uid != userId) {
+                    return@addOnSuccessListener
+                }
+
+                if (document.exists()) {
+
+                    val userName = document.getString("name")
+
+                    if (!userName.isNullOrBlank()) {
+                        nameText?.text = "${userName}님"
+                    } else {
+                        nameText?.text = "사용자님"
+                    }
+
+                    Log.d(
+                        "HOME_USER",
+                        "사용자 이름 조회 성공: $userName"
+                    )
+
+                } else {
+
+                    nameText?.text = "사용자님"
+
+                    Log.e(
+                        "HOME_USER",
+                        "users 컬렉션에서 사용자 문서를 찾을 수 없습니다. UID=$userId"
+                    )
+                }
+            }
+            .addOnFailureListener { e ->
+
+                nameText?.text = "사용자님"
+
+                Log.e(
+                    "HOME_USER",
+                    "사용자 이름 조회 실패",
+                    e
+                )
+            }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -109,6 +177,8 @@ class HomeActivity : AppCompatActivity() {
         }
 
         updateTodayDateText()
+
+        loadUserNameFromFirestore()
 
         ViewCompat.setOnApplyWindowInsetsListener(
             findViewById(R.id.main)

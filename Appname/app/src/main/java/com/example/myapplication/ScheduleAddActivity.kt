@@ -47,6 +47,10 @@ class ScheduleAddActivity : AppCompatActivity() {
     private var isSaving = false
     private var isEditDataLoaded = true
 
+    // 선택한 날짜에서 삭제되어 수정 화면에 표시하지 않을 원래 알람
+    // 전체 alarms 목록에는 보존해야 다른 날짜의 알람이 유지됨
+    private val dateDeletedAlarmTimes = mutableSetOf<String>()
+
     // =====================================
     // 알림 권한 관리
     // =====================================
@@ -69,8 +73,6 @@ class ScheduleAddActivity : AppCompatActivity() {
     // 정확한 알람 권한 관리
     // =====================================
 
-    // 설정 화면으로 이동한 뒤 돌아왔을 때
-    // 방금 저장한 일정을 다시 예약하기 위한 임시 정보
     private var pendingDocumentId: String? = null
     private var pendingMedicineName: String? = null
     private var pendingStartDate: String? = null
@@ -83,9 +85,7 @@ class ScheduleAddActivity : AppCompatActivity() {
         ) {
 
             val alarmManager =
-                getSystemService(
-                    Context.ALARM_SERVICE
-                ) as AlarmManager
+                getSystemService(Context.ALARM_SERVICE) as AlarmManager
 
             if (
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
@@ -93,31 +93,27 @@ class ScheduleAddActivity : AppCompatActivity() {
             ) {
 
                 val documentId = pendingDocumentId
-                val medicineName = pendingMedicineName
-                val startDate = pendingStartDate
-                val endDate = pendingEndDate
 
                 if (
                     documentId != null &&
-                    medicineName != null &&
-                    startDate != null &&
-                    endDate != null &&
                     pendingAlarmTimes.isNotEmpty()
                 ) {
 
-                    // 정확한 알람 권한 허용 후 재예약
-                    scheduleMedicationAlarms(
-                        this,
-                        documentId,
-                        medicineName,
-                        startDate,
-                        endDate,
-                        pendingAlarmTimes
-                    )
+                    // 날짜별 삭제 및 변경 정보를 다시 조회하여 예약
+                    scheduleMedicationAlarmsFromFirestore(documentId) {
 
-                    showToast(
-                        "정확한 복약 알람이 다시 예약되었습니다."
-                    )
+                        showToast(
+                            "정확한 복약 알람이 다시 예약되었습니다."
+                        )
+
+                        clearPendingAlarmData()
+                        finish()
+                    }
+
+                } else {
+
+                    clearPendingAlarmData()
+                    finish()
                 }
 
             } else {
@@ -126,10 +122,10 @@ class ScheduleAddActivity : AppCompatActivity() {
                     "정확한 알람 권한이 허용되지 않았습니다. " +
                             "일정은 저장되어 있으며 알림이 늦게 표시될 수 있습니다."
                 )
-            }
 
-            clearPendingAlarmData()
-            finish()
+                clearPendingAlarmData()
+                finish()
+            }
         }
 
     // =====================================
@@ -181,9 +177,7 @@ class ScheduleAddActivity : AppCompatActivity() {
         }
 
         val alarmManager =
-            getSystemService(
-                Context.ALARM_SERVICE
-            ) as AlarmManager
+            getSystemService(Context.ALARM_SERVICE) as AlarmManager
 
         return alarmManager.canScheduleExactAlarms()
     }
@@ -314,17 +308,9 @@ class ScheduleAddActivity : AppCompatActivity() {
             scheduleData["alarms"] as? List<String>
                 ?: emptyList()
 
-        // 우선 현재 권한 상태에 맞춰 알람 예약
-        scheduleMedicationAlarms(
-            this,
-            documentId,
-            medicineName,
-            startDate,
-            endDate,
-            alarmTimes
-        )
+        // Firestore의 날짜별 삭제 및 변경 정보를 확인한 뒤 예약
+        scheduleMedicationAlarmsFromFirestore(documentId)
 
-        // Android 12 이상에서 정확한 알람 권한이 없으면 안내
         if (
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
             !hasExactAlarmPermission()
@@ -342,6 +328,398 @@ class ScheduleAddActivity : AppCompatActivity() {
 
             finish()
         }
+    }
+
+    // =====================================
+    // Firestore 정보를 반영한 알람 재예약
+    // =====================================
+
+    private fun scheduleMedicationAlarmsFromFirestore(
+        documentId: String,
+        onComplete: (() -> Unit)? = null
+    ) {
+
+        val db = FirebaseFirestore.getInstance()
+
+        db.collection("medicationsSchedules")
+            .document(documentId)
+            .get()
+            .addOnSuccessListener { document ->
+
+                if (!document.exists()) {
+
+                    android.util.Log.e(
+                        "MEDICINE_ALARM",
+                        "알람 예약할 일정을 찾을 수 없습니다."
+                    )
+
+                    onComplete?.invoke()
+                    return@addOnSuccessListener
+                }
+
+                val currentUserId =
+                    FirebaseAuth.getInstance().currentUser?.uid
+
+                if (
+                    document.getString("userId") != currentUserId
+                ) {
+                    onComplete?.invoke()
+                    return@addOnSuccessListener
+                }
+
+                val medicineName =
+                    document.getString("title") ?: "복약 알림"
+
+                val startDate =
+                    document.getString("startDate") ?: ""
+
+                val endDate =
+                    document.getString("endDate") ?: startDate
+
+                val savedAlarms =
+                    document.get("alarms") as? List<*>
+
+                val alarmTimes =
+                    savedAlarms
+                        ?.mapNotNull { it as? String }
+                        ?.map { it.trim() }
+                        ?.filter { it.isNotBlank() }
+                        ?.distinct()
+                        ?: emptyList()
+
+                if (alarmTimes.isEmpty()) {
+
+                    onComplete?.invoke()
+                    return@addOnSuccessListener
+                }
+
+                val alarmManager =
+                    getSystemService(Context.ALARM_SERVICE)
+                            as AlarmManager
+
+                val dateFormat = createDateFormat()
+
+                try {
+
+                    val start = dateFormat.parse(startDate)
+                        ?: run {
+                            onComplete?.invoke()
+                            return@addOnSuccessListener
+                        }
+
+                    val end = dateFormat.parse(endDate)
+                        ?: run {
+                            onComplete?.invoke()
+                            return@addOnSuccessListener
+                        }
+
+                    if (start.after(end)) {
+
+                        onComplete?.invoke()
+                        return@addOnSuccessListener
+                    }
+
+                    val datesToSchedule = mutableSetOf<String>()
+
+                    val calendar = Calendar.getInstance().apply {
+                        time = start
+                        set(Calendar.HOUR_OF_DAY, 0)
+                        set(Calendar.MINUTE, 0)
+                        set(Calendar.SECOND, 0)
+                        set(Calendar.MILLISECOND, 0)
+                    }
+
+                    val lastCalendar = Calendar.getInstance().apply {
+                        time = end
+                        set(Calendar.HOUR_OF_DAY, 0)
+                        set(Calendar.MINUTE, 0)
+                        set(Calendar.SECOND, 0)
+                        set(Calendar.MILLISECOND, 0)
+                    }
+
+                    while (!calendar.after(lastCalendar)) {
+
+                        datesToSchedule.add(
+                            dateFormat.format(calendar.time)
+                        )
+
+                        calendar.add(
+                            Calendar.DAY_OF_MONTH,
+                            1
+                        )
+                    }
+
+                    // 복약 기간 밖의 변경 날짜도 예약 대상에 포함
+                    val overrides =
+                        document.get("dailyAlarmOverrides") as? Map<*, *>
+
+                    overrides?.keys?.forEach { key ->
+
+                        val date = key as? String
+                            ?: return@forEach
+
+                        if (dateFormat.parse(date) != null) {
+                            datesToSchedule.add(date)
+                        }
+                    }
+
+                    val deletedAlarms =
+                        document.get("deletedAlarms") as? Map<*, *>
+                            ?: emptyMap<Any, Any>()
+
+                    val dailyStatus =
+                        document.get("dailyStatus") as? Map<*, *>
+                            ?: emptyMap<Any, Any>()
+
+                    val currentTime = System.currentTimeMillis()
+
+                    for (date in datesToSchedule.sorted()) {
+
+                        val dateCalendar =
+                            dateFormat.parse(date)?.let {
+                                Calendar.getInstance().apply {
+                                    time = it
+                                    set(Calendar.HOUR_OF_DAY, 0)
+                                    set(Calendar.MINUTE, 0)
+                                    set(Calendar.SECOND, 0)
+                                    set(Calendar.MILLISECOND, 0)
+                                }
+                            } ?: continue
+
+                        val deletedTimes =
+                            (deletedAlarms[date] as? List<*>)
+                                ?.mapNotNull { it as? String }
+                                ?.map { it.trim() }
+                                ?.toSet()
+                                ?: emptySet()
+
+                        val dateOverrides =
+                            overrides?.get(date) as? Map<*, *>
+                                ?: emptyMap<Any, Any>()
+
+                        val dateStatus =
+                            dailyStatus[date] as? Map<*, *>
+                                ?: emptyMap<Any, Any>()
+
+                        for (originalTime in alarmTimes) {
+
+                            val normalizedOriginal =
+                                originalTime.trim()
+
+                            val changedTime =
+                                (dateOverrides[normalizedOriginal] as? String)
+                                    ?.trim()
+                                    ?: normalizedOriginal
+
+                            // 선택한 날짜에서 삭제된 알람은 예약하지 않음
+                            if (
+                                normalizedOriginal in deletedTimes ||
+                                changedTime in deletedTimes
+                            ) {
+                                continue
+                            }
+
+                            val status =
+                                (
+                                        dateStatus[changedTime]
+                                            ?: dateStatus[normalizedOriginal]
+                                        ) as? String
+
+                            if (
+                                status?.uppercase(Locale.ROOT) in
+                                listOf("COMPLETED", "SKIPPED", "DELETED")
+                            ) {
+                                continue
+                            }
+
+                            val convertedTime =
+                                convertTo24Hour(changedTime)
+                                    ?: continue
+
+                            val triggerCalendar =
+                                dateCalendar.clone() as Calendar
+
+                            triggerCalendar.set(
+                                Calendar.HOUR_OF_DAY,
+                                convertedTime.first
+                            )
+
+                            triggerCalendar.set(
+                                Calendar.MINUTE,
+                                convertedTime.second
+                            )
+
+                            triggerCalendar.set(
+                                Calendar.SECOND,
+                                0
+                            )
+
+                            triggerCalendar.set(
+                                Calendar.MILLISECOND,
+                                0
+                            )
+
+                            if (
+                                triggerCalendar.timeInMillis <= currentTime
+                            ) {
+                                continue
+                            }
+
+                            // ID는 원래 시간 기준으로 유지
+                            val alarmId = createAlarmId(
+                                documentId,
+                                date,
+                                normalizedOriginal
+                            )
+
+                            val dateParts = date.split("-")
+
+                            if (dateParts.size != 3) continue
+
+                            val intent = Intent(
+                                this,
+                                AlarmReceiver::class.java
+                            ).apply {
+
+                                action = ACTION_ALARM
+
+                                putExtra(
+                                    EXTRA_MEDICINE_NAME,
+                                    medicineName
+                                )
+
+                                putExtra(
+                                    EXTRA_MEDICINE_TIME,
+                                    changedTime
+                                )
+
+                                putExtra(
+                                    EXTRA_ORIGINAL_MEDICINE_TIME,
+                                    normalizedOriginal
+                                )
+
+                                putExtra(
+                                    EXTRA_MEDICINE_TYPE,
+                                    "medicine"
+                                )
+
+                                putExtra(
+                                    EXTRA_GROUP_ID,
+                                    "${documentId}_$date"
+                                )
+
+                                putExtra(
+                                    EXTRA_DOCUMENT_ID,
+                                    documentId
+                                )
+
+                                putExtra(
+                                    EXTRA_SCHEDULE_YEAR,
+                                    dateParts[0].toInt()
+                                )
+
+                                putExtra(
+                                    EXTRA_SCHEDULE_MONTH,
+                                    dateParts[1].toInt()
+                                )
+
+                                putExtra(
+                                    EXTRA_SCHEDULE_DAY,
+                                    dateParts[2].toInt()
+                                )
+
+                                putExtra(
+                                    EXTRA_NOTIFICATION_ID,
+                                    alarmId
+                                )
+                            }
+
+                            val pendingIntent =
+                                PendingIntent.getBroadcast(
+                                    this,
+                                    alarmId,
+                                    intent,
+                                    PendingIntent.FLAG_UPDATE_CURRENT or
+                                            PendingIntent.FLAG_IMMUTABLE
+                                )
+
+                            try {
+
+                                if (
+                                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                                    !alarmManager.canScheduleExactAlarms()
+                                ) {
+
+                                    alarmManager.setAndAllowWhileIdle(
+                                        AlarmManager.RTC_WAKEUP,
+                                        triggerCalendar.timeInMillis,
+                                        pendingIntent
+                                    )
+
+                                } else {
+
+                                    alarmManager.setExactAndAllowWhileIdle(
+                                        AlarmManager.RTC_WAKEUP,
+                                        triggerCalendar.timeInMillis,
+                                        pendingIntent
+                                    )
+                                }
+
+                                android.util.Log.d(
+                                    "MEDICINE_ALARM",
+                                    "날짜별 알람 예약 성공: $date / " +
+                                            "$normalizedOriginal → $changedTime"
+                                )
+
+                            } catch (e: SecurityException) {
+
+                                android.util.Log.e(
+                                    "MEDICINE_ALARM",
+                                    "알람 예약 권한 오류",
+                                    e
+                                )
+
+                                try {
+
+                                    alarmManager.setAndAllowWhileIdle(
+                                        AlarmManager.RTC_WAKEUP,
+                                        triggerCalendar.timeInMillis,
+                                        pendingIntent
+                                    )
+
+                                } catch (fallbackError: Exception) {
+
+                                    android.util.Log.e(
+                                        "MEDICINE_ALARM",
+                                        "대체 알람 예약 실패",
+                                        fallbackError
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                } catch (e: Exception) {
+
+                    android.util.Log.e(
+                        "MEDICINE_ALARM",
+                        "날짜별 알람 재예약 중 오류",
+                        e
+                    )
+                }
+
+                onComplete?.invoke()
+            }
+            .addOnFailureListener { e ->
+
+                android.util.Log.e(
+                    "MEDICINE_ALARM",
+                    "알람 예약을 위한 일정 조회 실패",
+                    e
+                )
+
+                onComplete?.invoke()
+            }
     }
 
     // =====================================
@@ -386,9 +764,7 @@ class ScheduleAddActivity : AppCompatActivity() {
         val btnAddAlarmTime =
             findViewById<TextView>(R.id.btnAddAlarmTime)
 
-        // =====================================
         // 입력 내용 삭제 버튼
-        // =====================================
 
         findViewById<ImageButton>(
             R.id.btnClearHospitalTitle
@@ -408,17 +784,13 @@ class ScheduleAddActivity : AppCompatActivity() {
             ).text.clear()
         }
 
-        // =====================================
         // 뒤로 가기
-        // =====================================
 
         btnBack.setOnClickListener {
             finish()
         }
 
-        // =====================================
         // 내원 모드
-        // =====================================
 
         btnTypeHospital.setOnClickListener {
 
@@ -447,9 +819,7 @@ class ScheduleAddActivity : AppCompatActivity() {
             medicineForm.visibility = View.GONE
         }
 
-        // =====================================
         // 복약 모드
-        // =====================================
 
         btnTypeMedicine.setOnClickListener {
 
@@ -478,9 +848,7 @@ class ScheduleAddActivity : AppCompatActivity() {
             hospitalForm.visibility = View.GONE
         }
 
-        // =====================================
         // 내원 날짜 선택
-        // =====================================
 
         findViewById<LinearLayout>(
             R.id.btnHospitalDate
@@ -499,9 +867,7 @@ class ScheduleAddActivity : AppCompatActivity() {
             }
         }
 
-        // =====================================
         // 내원 시간 선택
-        // =====================================
 
         findViewById<LinearLayout>(
             R.id.btnHospitalTime
@@ -510,9 +876,7 @@ class ScheduleAddActivity : AppCompatActivity() {
             showTimeButtonDialog(hospitalTimeText)
         }
 
-        // =====================================
         // 복약 시작 날짜 선택
-        // =====================================
 
         findViewById<LinearLayout>(
             R.id.btnMedStartDate
@@ -531,9 +895,7 @@ class ScheduleAddActivity : AppCompatActivity() {
             }
         }
 
-        // =====================================
         // 복약 종료 날짜 선택
-        // =====================================
 
         findViewById<LinearLayout>(
             R.id.btnMedEndDate
@@ -552,9 +914,7 @@ class ScheduleAddActivity : AppCompatActivity() {
             }
         }
 
-        // =====================================
         // 복약 알람 시간 설정
-        // =====================================
 
         addAlarmTimeRow(
             alarmTimeContainer,
@@ -571,9 +931,7 @@ class ScheduleAddActivity : AppCompatActivity() {
             )
         }
 
-        // =====================================
         // 기존 일정 수정 모드
-        // =====================================
 
         editingDocumentId =
             intent.getStringExtra("documentId")
@@ -590,9 +948,7 @@ class ScheduleAddActivity : AppCompatActivity() {
             )
         }
 
-        // =====================================
         // 저장하기
-        // =====================================
 
         btnSave.setOnClickListener {
 
@@ -629,9 +985,7 @@ class ScheduleAddActivity : AppCompatActivity() {
             val scheduleData =
                 mutableMapOf<String, Any>()
 
-            // ---------------------------------
             // 내원 일정
-            // ---------------------------------
 
             if (isHospitalMode) {
 
@@ -667,9 +1021,7 @@ class ScheduleAddActivity : AppCompatActivity() {
                 scheduleData["alarms"] = emptyList<String>()
             }
 
-            // ---------------------------------
             // 복약 일정
-            // ---------------------------------
 
             else {
 
@@ -717,7 +1069,8 @@ class ScheduleAddActivity : AppCompatActivity() {
                     return@setOnClickListener
                 }
 
-                // 활성화된 알람만 수집
+                // 활성화된 알람 수집
+
                 val activeAlarms = mutableListOf<String>()
 
                 for (i in 0 until alarmTimeContainer.childCount) {
@@ -755,8 +1108,20 @@ class ScheduleAddActivity : AppCompatActivity() {
                     }
                 }
 
+                /*
+                 * 중요:
+                 * 선택한 날짜에서 삭제된 알람은 화면에 표시하지 않지만,
+                 * 전체 alarms 목록에서는 제거하지 않는다.
+                 *
+                 * 그래야 다른 날짜에는 해당 알람이 유지된다.
+                 *
+                 * 화면에서 사용자가 직접 삭제한 알람은
+                 * activeAlarms에 포함되지 않으므로 전체 기간에서 제거된다.
+                 */
+
                 val uniqueAlarms =
-                    activeAlarms.distinct()
+                    (activeAlarms + dateDeletedAlarmTimes)
+                        .distinct()
 
                 if (uniqueAlarms.isEmpty()) {
 
@@ -777,9 +1142,7 @@ class ScheduleAddActivity : AppCompatActivity() {
                     uniqueAlarms.first()
             }
 
-            // =====================================
             // Firestore 저장
-            // =====================================
 
             isSaving = true
             btnSave.isEnabled = false
@@ -791,9 +1154,7 @@ class ScheduleAddActivity : AppCompatActivity() {
 
             if (documentId != null) {
 
-                // ---------------------------------
                 // 기존 일정 수정
-                // ---------------------------------
 
                 val docRef =
                     collection.document(documentId)
@@ -863,9 +1224,7 @@ class ScheduleAddActivity : AppCompatActivity() {
                             } else if (oldType == "medicine") {
 
                                 listOfNotNull(
-                                    oldDocument.getString(
-                                        "scheduleTime"
-                                    )
+                                    oldDocument.getString("scheduleTime")
                                 )
 
                             } else {
@@ -876,6 +1235,7 @@ class ScheduleAddActivity : AppCompatActivity() {
                             .addOnSuccessListener {
 
                                 // 기존 복약 알람 취소
+
                                 if (
                                     oldType == "medicine" &&
                                     oldStartDate.isNotBlank() &&
@@ -891,6 +1251,9 @@ class ScheduleAddActivity : AppCompatActivity() {
                                         oldAlarms
                                     )
                                 }
+
+                                // 날짜별 삭제 기록은 그대로 유지됨
+                                // 수정 후 Firestore 기준으로 알람 재예약
 
                                 handleSuccessfulSave(
                                     documentId,
@@ -930,9 +1293,7 @@ class ScheduleAddActivity : AppCompatActivity() {
 
             } else {
 
-                // ---------------------------------
                 // 신규 일정 등록
-                // ---------------------------------
 
                 collection.add(scheduleData)
                     .addOnSuccessListener { documentReference ->
@@ -1054,6 +1415,7 @@ class ScheduleAddActivity : AppCompatActivity() {
             "notification_id"
 
         // 일정 ID + 날짜 + 시간으로 알람 ID 생성
+
         private fun createAlarmId(
             documentId: String,
             date: String,
@@ -1068,6 +1430,7 @@ class ScheduleAddActivity : AppCompatActivity() {
         }
 
         // 오전/오후 시간을 24시간제로 변환
+
         private fun convertTo24Hour(
             time: String
         ): Pair<Int, Int>? {
@@ -1076,7 +1439,7 @@ class ScheduleAddActivity : AppCompatActivity() {
                 Regex("""^(오전|오후)\s*(\d{1,2}):(\d{2})$""")
 
             val match =
-                regex.matchEntire(time) ?: return null
+                regex.matchEntire(time.trim()) ?: return null
 
             val amPm = match.groupValues[1]
 
@@ -1112,7 +1475,8 @@ class ScheduleAddActivity : AppCompatActivity() {
         }
 
         // =====================================
-        // 복약 알람 예약
+        // 기존 복약 알람 예약 함수
+        // 신규 일정 등록 등 기존 호출 호환용
         // =====================================
 
         fun scheduleMedicationAlarms(
@@ -1199,7 +1563,6 @@ class ScheduleAddActivity : AppCompatActivity() {
                             0
                         )
 
-                        // 이미 지난 시간은 예약하지 않음
                         if (
                             triggerCalendar.timeInMillis <=
                             System.currentTimeMillis()
@@ -1286,35 +1649,22 @@ class ScheduleAddActivity : AppCompatActivity() {
                         try {
 
                             if (
-                                Build.VERSION.SDK_INT >=
-                                Build.VERSION_CODES.S &&
+                                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
                                 !alarmManager.canScheduleExactAlarms()
                             ) {
 
-                                // 정확한 알람 권한이 없으면 대체 알람
                                 alarmManager.setAndAllowWhileIdle(
                                     AlarmManager.RTC_WAKEUP,
                                     triggerCalendar.timeInMillis,
                                     pendingIntent
                                 )
 
-                                android.util.Log.d(
-                                    "MEDICINE_ALARM",
-                                    "대체 알람 예약: $medicineName / $date / $alarmTime"
-                                )
-
                             } else {
 
-                                // 정확한 알람 권한이 있으면 정확하게 예약
                                 alarmManager.setExactAndAllowWhileIdle(
                                     AlarmManager.RTC_WAKEUP,
                                     triggerCalendar.timeInMillis,
                                     pendingIntent
-                                )
-
-                                android.util.Log.d(
-                                    "MEDICINE_ALARM",
-                                    "정확한 알람 예약: $medicineName / $date / $alarmTime"
                                 )
                             }
 
@@ -1326,18 +1676,12 @@ class ScheduleAddActivity : AppCompatActivity() {
                                 e
                             )
 
-                            // 권한 오류 시 대체 알람으로 재시도
                             try {
 
                                 alarmManager.setAndAllowWhileIdle(
                                     AlarmManager.RTC_WAKEUP,
                                     triggerCalendar.timeInMillis,
                                     pendingIntent
-                                )
-
-                                android.util.Log.d(
-                                    "MEDICINE_ALARM",
-                                    "대체 알람 재예약 성공: $medicineName / $date / $alarmTime"
                                 )
 
                             } catch (fallbackError: Exception) {
@@ -1565,9 +1909,7 @@ class ScheduleAddActivity : AppCompatActivity() {
                     document.getString("scheduleTime")
                         ?: "오전 09:00"
 
-                // ---------------------------------
                 // 내원 일정
-                // ---------------------------------
 
                 if (type == "hospital") {
 
@@ -1590,9 +1932,7 @@ class ScheduleAddActivity : AppCompatActivity() {
                     ).text = scheduleTime
                 }
 
-                // ---------------------------------
                 // 복약 일정
-                // ---------------------------------
 
                 else if (type == "medicine") {
 
@@ -1623,45 +1963,90 @@ class ScheduleAddActivity : AppCompatActivity() {
                     val validAlarms =
                         savedAlarms
                             ?.mapNotNull { it as? String }
+                            ?.map { it.trim() }
                             ?.filter {
                                 convertTo24Hour(it) != null
                             }
                             ?.distinct()
                             ?: emptyList()
 
-// ---------------------------------
-// 선택한 날짜의 늦춤 알람 시간 불러오기
-// ---------------------------------
-
-// ScheduleActivity에서 전달받은 날짜
+                    // 선택한 날짜 확인
                     val targetDate =
                         intent.getStringExtra("targetDate") ?: startDate
 
-// Firestore의 날짜별 알람 변경 정보
-// 구조: 날짜 → 기존 알람 시간 → 변경된 알람 시간
+                    // 날짜별 알람 변경 정보
                     val dailyOverrides =
                         document.get("dailyAlarmOverrides") as? Map<*, *>
 
-// 선택한 날짜의 변경 정보만 가져오기
                     val selectedDateOverrides =
                         dailyOverrides?.get(targetDate) as? Map<*, *>
+                            ?: emptyMap<Any, Any>()
 
-// 기존 알람 시간에 대응하는 변경된 시간 적용
-                    val displayAlarms =
-                        validAlarms.map { originalTime ->
+                    // 선택한 날짜에서 삭제된 알람
+                    val deletedAlarms =
+                        document.get("deletedAlarms") as? Map<*, *>
 
-                            val delayedTime =
-                                selectedDateOverrides?.get(originalTime) as? String
+                    val selectedDateDeleted =
+                        deletedAlarms?.get(targetDate) as? List<*>
+                            ?: emptyList<Any>()
 
-                            if (
-                                delayedTime != null &&
-                                convertTo24Hour(delayedTime) != null
-                            ) {
-                                delayedTime
-                            } else {
-                                originalTime
-                            }
+                    val deletedTimes =
+                        selectedDateDeleted
+                            .mapNotNull { it as? String }
+                            .map { it.trim() }
+                            .filter { it.isNotBlank() }
+                            .toSet()
+
+                    // 이전 조회 결과 초기화
+                    dateDeletedAlarmTimes.clear()
+
+                    // 삭제된 원래 알람을 전체 alarms 목록에 보존
+                    validAlarms.forEach { originalTime ->
+
+                        val changedTime =
+                            selectedDateOverrides[originalTime] as? String
+
+                        val normalizedChanged =
+                            changedTime?.trim()
+
+                        if (
+                            originalTime in deletedTimes ||
+                            normalizedChanged in deletedTimes
+                        ) {
+
+                            dateDeletedAlarmTimes.add(originalTime)
                         }
+                    }
+
+                    // 삭제되지 않은 알람만 화면에 표시
+                    val displayAlarms =
+                        validAlarms
+                            .filterNot { originalTime ->
+
+                                val changedTime =
+                                    selectedDateOverrides[originalTime] as? String
+
+                                val normalizedChanged =
+                                    changedTime?.trim()
+
+                                originalTime in deletedTimes ||
+                                        normalizedChanged in deletedTimes
+                            }
+                            .map { originalTime ->
+
+                                val delayedTime =
+                                    selectedDateOverrides[originalTime] as? String
+
+                                if (
+                                    delayedTime != null &&
+                                    convertTo24Hour(delayedTime) != null
+                                ) {
+                                    delayedTime
+                                } else {
+                                    originalTime
+                                }
+                            }
+                            .distinct()
 
                     if (displayAlarms.isNotEmpty()) {
 
@@ -1685,17 +2070,23 @@ class ScheduleAddActivity : AppCompatActivity() {
                                 "오전 09:00"
                             }
 
+                        // 기존 동작처럼 비활성화된 기본 행 표시
+                        // 삭제된 알람은 dateDeletedAlarmTimes에 보존됨
                         addAlarmTimeRow(
                             alarmTimeContainer,
                             fallbackTime,
                             false
                         )
                     }
-                }
 
-                // ---------------------------------
-                // 알 수 없는 일정 유형
-                // ---------------------------------
+                    android.util.Log.d(
+                        "SCHEDULE_LOAD",
+                        "수정 화면 로드: 날짜=$targetDate, " +
+                                "전체 알람=${validAlarms.size}, " +
+                                "날짜별 삭제=${dateDeletedAlarmTimes.size}, " +
+                                "화면 표시=${displayAlarms.size}"
+                    )
+                }
 
                 else {
 
@@ -1794,6 +2185,7 @@ class ScheduleAddActivity : AppCompatActivity() {
         }
 
         // 알람 시간 표시
+
         val timeText = TextView(this).apply {
 
             layoutParams = LinearLayout.LayoutParams(
@@ -1826,6 +2218,7 @@ class ScheduleAddActivity : AppCompatActivity() {
         }
 
         // 알람 활성화 스위치
+
         val alarmSwitch = SwitchCompat(this).apply {
 
             layoutParams = LinearLayout.LayoutParams(
@@ -1868,6 +2261,7 @@ class ScheduleAddActivity : AppCompatActivity() {
         }
 
         // 삭제
+
         val btnDelete = createAlarmControlButton(
             "×",
             "알람 삭제",
@@ -1919,13 +2313,14 @@ class ScheduleAddActivity : AppCompatActivity() {
 
             contentDescription = description
 
-            setTextColor(
+            val textColor =
                 if (type == "delete") {
                     0xFFD65B65.toInt()
                 } else {
                     0xFF405A83.toInt()
                 }
-            )
+
+            setTextColor(textColor)
 
             val backgroundColor =
                 if (type == "delete") {
@@ -2050,6 +2445,7 @@ class ScheduleAddActivity : AppCompatActivity() {
             )
 
         // 기존 시간 불러오기
+
         val previousTime =
             timeTextView.text.toString()
 
@@ -2071,6 +2467,7 @@ class ScheduleAddActivity : AppCompatActivity() {
         )
 
         // 오전 / 오후 선택 UI
+
         fun updateAmPm() {
 
             if (isAm) {
@@ -2112,6 +2509,7 @@ class ScheduleAddActivity : AppCompatActivity() {
         }
 
         // 입력창 포커스 색상
+
         fun updateInputFocus(
             selectedView: EditText
         ) {
