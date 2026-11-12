@@ -1,4 +1,3 @@
-
 import itertools
 import json
 import re
@@ -10,7 +9,7 @@ from rapidfuzz import fuzz
 # 기존 Colab 후처리 코드의 설정값
 MEDICINE_MAX_X_RATIO = 0.45
 DOSAGE_MIN_X_RATIO = 0.58
-DOSAGE_MAX_X_RATIO = 0.74
+DOSAGE_MAX_X_RATIO = 0.75
 
 ROW_BELOW_HEIGHT_FACTOR = 1.35
 ROW_ABOVE_HEIGHT_FACTOR = 0.65
@@ -27,7 +26,7 @@ MEDICINE_ENDING_PATTERN = re.compile(
     r"(?:정제|정|캡슐|캅셀|시럽|연고|크림|겔|패치)"
     r"(?:"
     r"\d+(?:\.\d+)?"
-    r"(?:mg|g|밀리그램|그램|mL|ml|밀리리터|μg|마이크로그램)?"
+    r"(?:mg|g|밀리그램|밀리그람|그램|mL|ml|밀리리터|μg|마이크로그램)?"
     r")?$",
     flags=re.IGNORECASE,
 )
@@ -43,7 +42,15 @@ MEDICINE_EXCLUDE_WORDS = [
 
 
 def normalize_drug_name(text):
-    text = str(text).casefold()
+    text = str(text).casefold().strip()
+
+    # OCR에서 붙은 앞뒤 불필요한 기호 제거
+    text = re.sub(r"^[^가-힣a-z0-9]+", "", text)
+    text = re.sub(r"[_*]+$", "", text)
+
+    # 괄호 안 성분명은 별도 정보이므로 기본 이름 검색에서는 제외
+    text = text.split("(")[0]
+
     return re.sub(r"[\W_]+", "", text)
 
 
@@ -161,28 +168,69 @@ def parse_numeric_dosage(text):
     }
 
 
+
 def parse_old_dosage(text):
-    normalized_text = norm_ocr(text)
-    pattern = re.compile(
-        r"(\d+(?:\.\d+)?)"
-        r"(정|정제|캡슐|캅셀)"
-        r"(?:씩)?"
-        r"(\d+)회"
-        r"(\d+)일분?"
-    )
-    match = pattern.search(normalized_text)
-    if not match:
+
+    text = norm_ocr(text)
+
+    if not text:
         return None
 
-    tokens = [match.group(1), match.group(3), match.group(4)]
-    if not valid_dosage_values(tokens):
+    # 1. 투약량 및 제형
+    dose_match = re.search(
+        r"(\d+(?:\.\d+)?)\s*(정제|정|캡슐|캅셀)",
+        text
+    )
+
+    dosage = dose_match.group(1) if dose_match else None
+    form = dose_match.group(2) if dose_match else None
+
+    # 2. 복용 횟수
+    frequency_match = re.search(
+        r"(\d+)\s*회",
+        text
+    )
+
+    frequency = (
+        frequency_match.group(1)
+        if frequency_match else None
+    )
+
+    # 3. 복용 일수
+
+    day_matches = list(
+        re.finditer(r"(\d+)\s*일\s*(분)?", text)
+    )
+
+    days = None
+
+    for match in reversed(day_matches):
+        day_value = match.group(1)
+        has_bun = match.group(2) is not None
+        remaining = text[match.end():]
+
+        # '1일 3회'는 하루 복용 횟수 표현으로 판단
+        # 단, '1일분'처럼 분이 명시되면 일수로 인정
+        if (
+            not has_bun
+            and day_value == "1"
+            and re.match(r"\s*\d+\s*회", remaining)
+        ):
+            continue
+
+        days = day_value
+        break
+
+
+    # 추출된 항목이 하나도 없으면 실패
+    if not any([dosage, frequency, days]):
         return None
 
     return {
-        "투약량": match.group(1),
-        "제형": match.group(2),
-        "횟수": match.group(3),
-        "일수": match.group(4),
+        "투약량": dosage,
+        "제형": form,
+        "횟수": frequency,
+        "일수": days
     }
 
 
@@ -326,8 +374,6 @@ class MedicinePostProcessor:
             return False
         if not has_korean(normalized_text):
             return False
-        if re.search(r"\d", normalized_text):
-            return False
         if any(
             word in normalized_text
             for word in MEDICINE_EXCLUDE_WORDS
@@ -335,7 +381,9 @@ class MedicinePostProcessor:
             return False
 
         return bool(
-            MEDICINE_ENDING_PATTERN.fullmatch(normalized_text)
+            MEDICINE_ENDING_PATTERN.fullmatch(
+                normalize_drug_name(text)
+            )
         )
 
     @staticmethod
@@ -468,18 +516,56 @@ class MedicinePostProcessor:
             y_score + gap_score * 0.05 - confidence_score * 5.0
         )
 
+
     def _collect_valid_dosage_groups(
         self,
         medicine,
         boxes,
         image_width
     ):
+        valid_groups = []
+        seen_group_keys = set()
+
+        # 1. 문장형 복용법 별도 수집
+        for box in boxes:
+            if box["x1"] <= medicine["x2"]:
+                continue
+
+            if not self._is_in_same_medicine_row(box, medicine):
+                continue
+
+            parsed = parse_old_dosage(box["text"])
+
+            if parsed is None:
+                continue
+
+            box_ids = (box["index"],)
+
+            if box_ids in seen_group_keys:
+                continue
+
+            seen_group_keys.add(box_ids)
+
+            tokens = [
+                parsed["투약량"],
+                parsed["횟수"],
+                parsed["일수"],
+            ]
+
+            valid_groups.append({
+                "group": [box],
+                "box_ids": frozenset(box_ids),
+                "tokens": tokens,
+                "parsed": parsed,
+                "score": self._dosage_group_score(
+                    [box], medicine
+                ),
+            })
+
+        # 2. 기존 숫자 박스 조합 방식 유지
         candidates = self._collect_dosage_candidates(
             medicine, boxes, image_width
         )
-
-        valid_groups = []
-        seen_group_keys = set()
 
         for group_size in range(
             1,
@@ -536,6 +622,7 @@ class MedicinePostProcessor:
 
         return valid_groups
 
+    
     @staticmethod
     def _search_global_assignment(medicine_records):
         search_records = sorted(
@@ -640,10 +727,23 @@ class MedicinePostProcessor:
 
         boxes = self._make_boxes(ocr_result)
 
-        medicine_candidates = [
-            box for box in boxes
-            if self._is_medicine_candidate(box, image_width)
-        ]
+        medicine_candidates = []
+
+        for box in boxes:
+            if not self._is_medicine_candidate(box, image_width):
+                continue
+
+            matches = self.match_medicine(
+                box["text"],
+                limit=DRUG_MATCH_LIMIT,
+                min_score=DRUG_MATCH_MIN_SCORE
+            )
+
+            # 의약품 DB에서 80점 이상 매칭되는 경우만 약품 후보로 인정
+            if matches and matches[0]["score"] >= DRUG_MATCH_ACCEPT_SCORE:
+                medicine_candidates.append(box)
+
+        medicine_candidates.sort(key=lambda box: (box["cy"], box["x1"]))
 
         medicine_candidates.sort(
             key=lambda box: (box["cy"], box["x1"])
@@ -690,48 +790,52 @@ class MedicinePostProcessor:
             medicine_records
         )
 
+        print("\n========== 전체 복용량 배정 결과 ==========")
+
+        for record in medicine_records:
+            index = record["medicine_index"]
+            medicine = record["medicine"]
+            found = best_assignment.get(index)
+
+            print(f"\n약품: {medicine['text']}")
+            print("복용량 선택지:", len(record["options"]))
+
+            if found is None:
+                print("배정 결과: 없음")
+            else:
+                print("배정 결과:", found["parsed"])
+
+
+
         results = []
 
         for record in medicine_records:
-            found = best_assignment.get(
-                record["medicine_index"]
-            )
-
-            if found is None:
-                continue
-
             drug_matches = record["drug_matches"]
             best_candidate = (
                 drug_matches[0] if drug_matches else None
             )
 
+            # DB 매칭이 안 됐거나 점수가 기준 미달이면 제외
             if (
-                best_candidate is not None
-                and best_candidate["score"] >= DRUG_MATCH_ACCEPT_SCORE
+                best_candidate is None
+                or best_candidate["score"] < DRUG_MATCH_ACCEPT_SCORE
             ):
-                final_drug_code = best_candidate["item_seq"]
-                final_drug_name = best_candidate["item_name"]
-                final_score = best_candidate["score"]
+                continue
 
-            else:
-                final_drug_code = ""
-                final_drug_name = record["medicine"]["text"]
+            # 복용량 배정에 실패해도 약품 정보는 반환
+            found = best_assignment.get(
+                record["medicine_index"]
+            )
 
-                final_score = (
-                    best_candidate["score"]
-                    if best_candidate is not None
-                    else ""
-                )
-
-            parsed = found["parsed"]
+            parsed = found["parsed"] if found else {}
 
             results.append({
-                "약품코드": final_drug_code,
-                "약품명": final_drug_name,
-                "복용량": parsed["투약량"],
-                "횟수": parsed["횟수"],
-                "일수": parsed["일수"],
-                "점수": final_score,
+                "약품코드": best_candidate["item_seq"],
+                "약품명": best_candidate["item_name"],
+                "복용량": parsed.get("투약량"),
+                "횟수": parsed.get("횟수"),
+                "일수": parsed.get("일수"),
+                "점수": best_candidate["score"],
             })
 
         return results

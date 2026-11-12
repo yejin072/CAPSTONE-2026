@@ -6,10 +6,12 @@ import requests
 import json
 from datetime import date
 from pathlib import Path
-from paddleocr import PaddleOCR
-from PIL import Image
-from werkzeug.utils import secure_filename
 
+os.environ.setdefault("DISABLE_MODEL_SOURCE_CHECK", "True")
+
+from paddleocr import PaddleOCR
+from PIL import Image, ImageOps, UnidentifiedImageError
+from werkzeug.utils import secure_filename
 from ocr.postprocessing import MedicinePostProcessor
 
 app = Flask(__name__)
@@ -27,6 +29,8 @@ OCR_DIR = Path(__file__).parent / "ocr"
 DET_MODEL_DIR = OCR_DIR / "det"
 REC_MODEL_DIR = OCR_DIR / "model"
 DRUG_DATA_PATH = OCR_DIR / "drug_data.json"
+OCR_MAX_LONG_EDGE = 2000
+OCR_JPEG_QUALITY = 90
 
 # OCR 엔진 초기화
 
@@ -38,12 +42,83 @@ ocr_engine = PaddleOCR(
     use_doc_orientation_classify=False,
     use_doc_unwarping=False,
     use_textline_orientation=False,
+    enable_hpi=False,
+    use_tensorrt=False,
+    text_det_limit_side_len=960,
+    text_det_limit_type="max",
+    text_recognition_batch_size=1,
     enable_mkldnn=False,
-    device="cpu"
+    device="gpu:0"
 )
 
 # 후처리 객체 초기화
 medicine_processor = MedicinePostProcessor(DRUG_DATA_PATH)
+
+
+def prepare_ocr_image(image_path, tmpdir):
+    """Validate an upload and create a normalized OCR input only when needed."""
+    original_bytes = os.path.getsize(image_path)
+
+    try:
+        with Image.open(image_path) as source:
+            source.load()  # Force decoding now so corrupt/truncated files fail before OCR.
+            original_size = source.size
+            orientation = source.getexif().get(274, 1)
+
+            if original_size[0] * original_size[1] > 40_000_000:
+                raise ValueError("image dimensions are too large")
+
+            needs_orientation_fix = orientation not in (1, None)
+            needs_resize = max(original_size) > OCR_MAX_LONG_EDGE
+
+            if not needs_orientation_fix and not needs_resize:
+                app.logger.info(
+                    "OCR input unchanged: %sx%s, %s bytes, estimated decoded memory %.1f MiB",
+                    *original_size,
+                    original_bytes,
+                    (original_size[0] * original_size[1] * 3) / (1024 * 1024),
+                )
+                return image_path, *original_size
+
+            normalized = ImageOps.exif_transpose(source)
+            if max(normalized.size) > OCR_MAX_LONG_EDGE:
+                normalized.thumbnail(
+                    (OCR_MAX_LONG_EDGE, OCR_MAX_LONG_EDGE),
+                    Image.Resampling.LANCZOS,
+                )
+
+            if normalized.mode in ("RGBA", "LA"):
+                background = Image.new("RGB", normalized.size, "white")
+                alpha = normalized.getchannel("A")
+                background.paste(normalized.convert("RGB"), mask=alpha)
+                normalized = background
+            elif normalized.mode != "RGB":
+                normalized = normalized.convert("RGB")
+
+            ocr_image_path = os.path.join(tmpdir, "medicine_bag_ocr.jpg")
+            normalized.save(
+                ocr_image_path,
+                format="JPEG",
+                quality=OCR_JPEG_QUALITY,
+                optimize=True,
+            )
+            normalized_size = normalized.size
+    except (UnidentifiedImageError, OSError, ValueError) as error:
+        raise ValueError(f"invalid image: {error}") from error
+
+    normalized_bytes = os.path.getsize(ocr_image_path)
+    app.logger.info(
+        "OCR input normalized: %sx%s (%s bytes, %.1f MiB decoded) -> "
+        "%sx%s (%s bytes, %.1f MiB decoded)",
+        *original_size,
+        original_bytes,
+        (original_size[0] * original_size[1] * 3) / (1024 * 1024),
+        *normalized_size,
+        normalized_bytes,
+        (normalized_size[0] * normalized_size[1] * 3) / (1024 * 1024),
+    )
+    return ocr_image_path, *normalized_size
+
 
 def convert_to_wav(input_path, output_path):
     subprocess.run([
@@ -167,6 +242,7 @@ def stt():
         except Exception as e:
             return jsonify({"error": str(e)}), 500
 
+
 @app.route("/medicine-ocr", methods=["POST"])
 def medicine_ocr():
 
@@ -178,7 +254,6 @@ def medicine_ocr():
     if not file.filename:
         return jsonify({"error": "empty filename"}), 400
 
-    # 이미지 확장자 확인
     suffix = Path(secure_filename(file.filename)).suffix.lower()
 
     if suffix not in [".jpg", ".jpeg", ".png", ".bmp", ".webp"]:
@@ -187,36 +262,41 @@ def medicine_ocr():
     try:
         with tempfile.TemporaryDirectory() as tmpdir:
 
-            # 1. 이미지 임시 저장
+            # 1. 이미지 저장
             image_path = os.path.join(tmpdir, f"medicine_bag{suffix}")
             file.save(image_path)
 
-            # 2. 이미지 크기 확인
-            with Image.open(image_path) as image:
-                image_width, image_height = image.size
+            # 2. 이미지 전처리
+            ocr_image_path, image_width, image_height = prepare_ocr_image(
+                image_path, tmpdir
+            )
 
             # 3. OCR 실행
-            ocr_results = ocr_engine.predict(image_path)
-
+            ocr_results = ocr_engine.predict(ocr_image_path)
 
             if not ocr_results:
                 return jsonify({"error": "OCR failed"}), 500
 
+            # 4. OCR 결과 추출
             ocr_data = ocr_results[0].json["res"]
 
-            # 4. 후처리
+            # 5. 약품 후처리
             medicines = medicine_processor.process(
                 ocr_result=ocr_data,
                 image_width=image_width,
                 image_height=image_height
             )
 
-            # 5. 결과 반환
+            # 6. 결과 반환
             return jsonify({
                 "medicines": medicines
             })
 
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+
     except Exception as e:
+        app.logger.exception("Medicine OCR failed")
         return jsonify({"error": str(e)}), 500
 
 

@@ -7,7 +7,8 @@ import java.util.concurrent.TimeUnit
 object RetrofitClient {
 
     private const val BASE_URL =
-        "https://capstone-755411412293.asia-northeast3.run.app/"
+        "https://capstone-2026-755411412293.asia-southeast1.run.app/"
+
 
     private val okHttpClient = OkHttpClient.Builder()
         .connectTimeout(30, TimeUnit.SECONDS)

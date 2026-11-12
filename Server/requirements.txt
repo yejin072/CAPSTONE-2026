@@ -1,7 +1,6 @@
 flask
 requests
 gunicorn
-paddlepaddle==3.3.1
 paddleocr==3.3.2
 rapidfuzz
 Pillow
