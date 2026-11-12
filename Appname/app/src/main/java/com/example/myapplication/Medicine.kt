@@ -19,5 +19,14 @@ data class Medicine(
     val days: Int = 0,
 
     @SerializedName("점수")
-    val score: Double = 0.0
+    val score: Double = 0.0,
+
+    @SerializedName("복용시간")
+    val doseTimes: List<String> = emptyList(),
+
+    @SerializedName("복용시작일")
+    val startDate: String = "",
+
+    @SerializedName("복용종료일")
+    val endDate: String = ""
 )

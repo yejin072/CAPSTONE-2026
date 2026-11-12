@@ -6,6 +6,7 @@ import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.Switch
 import android.widget.TextView
+import android.widget.ImageView
 import androidx.recyclerview.widget.RecyclerView
 
 class AlarmMedicineGroupAdapter(
@@ -29,7 +30,7 @@ class AlarmMedicineGroupAdapter(
         val group = groupList[position]
         holder.numberCircle.text = (position + 1).toString()
         holder.medicineNameText.text = group.name
-        holder.frequencyLabelText.text = "(하루 ${group.frequency}회)"
+        holder.frequencyLabelText.text = "(하루 ${group.times.size}회)"
 
         // 기존에 그려둔 시간 행들 지우고 새로 그리기
         holder.timeRowContainer.removeAllViews()
@@ -38,7 +39,20 @@ class AlarmMedicineGroupAdapter(
                 .inflate(R.layout.item_alarm_time_row, holder.timeRowContainer, false)
             rowView.findViewById<TextView>(R.id.timeText).text = time
             val switchView = rowView.findViewById<Switch>(R.id.alarmSwitch)
-            switchView.isChecked = true
+            switchView.setOnCheckedChangeListener(null)
+            switchView.isChecked = time in group.enabledTimes
+            switchView.setOnCheckedChangeListener { _, isChecked ->
+                if (isChecked) group.enabledTimes.add(time)
+                else group.enabledTimes.remove(time)
+            }
+            rowView.findViewById<ImageView>(R.id.btnDelete).apply {
+                visibility = if (group.times.size > 1) View.VISIBLE else View.GONE
+                setOnClickListener {
+                    group.times.remove(time)
+                    group.enabledTimes.remove(time)
+                    notifyItemChanged(position)
+                }
+            }
             holder.timeRowContainer.addView(rowView)
         }
     }
