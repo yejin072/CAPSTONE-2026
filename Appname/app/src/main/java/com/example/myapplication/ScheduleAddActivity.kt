@@ -933,8 +933,41 @@ class ScheduleAddActivity : AppCompatActivity() {
 
         // 기존 일정 수정 모드
 
+        // 기존 일정 수정 모드
+
         editingDocumentId =
             intent.getStringExtra("documentId")
+
+// 새 일정 등록 시 오늘 날짜를 기본값으로 설정
+        if (editingDocumentId == null) {
+
+            val todayCalendar = Calendar.getInstance()
+
+            val dateFormat = SimpleDateFormat(
+                "yyyy-MM-dd",
+                Locale.getDefault()
+            )
+
+            // 오늘 날짜
+            val today = dateFormat.format(todayCalendar.time)
+
+            // 7일 뒤 날짜
+            val endCalendar = todayCalendar.clone() as Calendar
+            endCalendar.add(Calendar.DAY_OF_MONTH, 7)
+            val endDate = dateFormat.format(endCalendar.time)
+
+            // 내원 날짜
+            selectedHospitalDate = today
+            findViewById<TextView>(R.id.hospitalDateText).text = today
+
+            // 복약 시작 날짜
+            selectedStartDate = today
+            findViewById<TextView>(R.id.medStartDateText).text = today
+
+            // 복약 종료 날짜
+            selectedEndDate = endDate
+            findViewById<TextView>(R.id.medEndDateText).text = endDate
+        }
 
         if (editingDocumentId != null) {
 
