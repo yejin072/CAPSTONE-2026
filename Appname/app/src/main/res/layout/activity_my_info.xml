@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/main"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
@@ -114,7 +115,6 @@
                         android:layout_marginTop="12dp"
                         android:layout_marginBottom="12dp">
 
-                        <!-- 🎯 복용률 수치 텍스트뷰 ID 부여 -->
                         <TextView
                             android:id="@+id/tvMyInfoRate"
                             android:layout_width="wrap_content"
@@ -134,7 +134,6 @@
                             android:layout_marginBottom="10dp" />
                     </LinearLayout>
 
-                    <!-- 🎯 프로그레스바 ID 부여 -->
                     <ProgressBar
                         android:id="@+id/progressBarMyInfo"
                         android:layout_width="match_parent"
@@ -216,7 +215,8 @@
                             android:layout_weight="1"
                             android:text="⏰ 알림 설정"
                             android:textColor="#222222"
-                            android:textSize="17sp" />
+                            android:textSize="17sp"
+                            android:textStyle="bold" />
 
                         <TextView
                             android:layout_width="wrap_content"
@@ -244,14 +244,14 @@
 
     <!-- 하단 네비게이션 -->
     <LinearLayout
-        android:id="@+id/bottomNavigation"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_marginBottom="48dp"
         android:background="#FFFFFF"
         android:orientation="horizontal"
         android:weightSum="4"
-        android:paddingTop="12dp"
-        android:paddingBottom="15dp">
+        android:paddingTop="8dp"
+        android:paddingBottom="8dp">
 
         <!-- 홈 -->
         <LinearLayout
@@ -260,20 +260,14 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:orientation="vertical"
-            android:gravity="center"
-            android:background="@android:color/transparent"
-            android:foreground="@null"
-            android:stateListAnimator="@null"
-            android:clickable="true"
-            android:focusable="false">
+            android:gravity="center">
 
             <ImageView
                 android:layout_width="24dp"
                 android:layout_height="24dp"
                 android:src="@drawable/ic_home"
-                app:tint="#000000"
-                android:contentDescription="홈"
-                android:duplicateParentState="false" />
+                android:tint="#000000"
+                android:contentDescription="홈" />
 
             <TextView
                 android:layout_width="wrap_content"
@@ -281,8 +275,7 @@
                 android:layout_marginTop="4dp"
                 android:text="홈"
                 android:textSize="12sp"
-                android:textColor="#000000"
-                android:duplicateParentState="false" />
+                android:textColor="#000000" />
         </LinearLayout>
 
         <!-- 일정 -->
@@ -292,20 +285,14 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:orientation="vertical"
-            android:gravity="center"
-            android:background="@android:color/transparent"
-            android:foreground="@null"
-            android:stateListAnimator="@null"
-            android:clickable="true"
-            android:focusable="false">
+            android:gravity="center">
 
             <ImageView
                 android:layout_width="24dp"
                 android:layout_height="24dp"
                 android:src="@drawable/ic_calendar"
-                app:tint="#000000"
-                android:contentDescription="일정"
-                android:duplicateParentState="false" />
+                android:tint="#000000"
+                android:contentDescription="일정" />
 
             <TextView
                 android:layout_width="wrap_content"
@@ -313,8 +300,7 @@
                 android:layout_marginTop="4dp"
                 android:text="일정"
                 android:textSize="12sp"
-                android:textColor="#000000"
-                android:duplicateParentState="false" />
+                android:textColor="#000000" />
         </LinearLayout>
 
         <!-- 녹음 -->
@@ -324,20 +310,14 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:orientation="vertical"
-            android:gravity="center"
-            android:background="@android:color/transparent"
-            android:foreground="@null"
-            android:stateListAnimator="@null"
-            android:clickable="true"
-            android:focusable="false">
+            android:gravity="center">
 
             <ImageView
                 android:layout_width="24dp"
                 android:layout_height="24dp"
                 android:src="@drawable/ic_mic"
-                app:tint="#000000"
-                android:contentDescription="녹음"
-                android:duplicateParentState="false" />
+                android:tint="#000000"
+                android:contentDescription="녹음" />
 
             <TextView
                 android:layout_width="wrap_content"
@@ -345,23 +325,17 @@
                 android:layout_marginTop="4dp"
                 android:text="녹음"
                 android:textSize="12sp"
-                android:textColor="#000000"
-                android:duplicateParentState="false" />
+                android:textColor="#000000" />
         </LinearLayout>
 
-        <!-- 내정보 -->
+        <!-- 내정보: 선택된 탭 -->
         <LinearLayout
             android:id="@+id/tabMyInfo"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:orientation="vertical"
-            android:gravity="center"
-            android:background="@android:color/transparent"
-            android:foreground="@null"
-            android:stateListAnimator="@null"
-            android:clickable="true"
-            android:focusable="false">
+            android:gravity="center">
 
             <ImageView
                 android:layout_width="24dp"
@@ -376,10 +350,7 @@
                 android:layout_marginTop="4dp"
                 android:text="내정보"
                 android:textSize="12sp"
-                android:textColor="#2B4C9B"
-                android:duplicateParentState="false" />
+                android:textColor="#2B4C9B" />
         </LinearLayout>
-
     </LinearLayout>
-
 </LinearLayout>

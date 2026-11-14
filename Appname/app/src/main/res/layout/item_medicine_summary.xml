@@ -4,11 +4,11 @@
     android:layout_height="wrap_content"
     android:orientation="horizontal"
     android:gravity="center_vertical"
-    android:background="#FFFFFF"
+    android:background="#FFFCF7"
     android:padding="16dp"
-    android:layout_marginBottom="12dp">
+    android:layout_marginBottom="6dp">
 
-    <!-- 가운데: 약 이름 및 시간 (숫자 원 제거로 인해 weight 유지) -->
+    <!-- 약 이름 및 복약 시간 -->
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="wrap_content"
@@ -28,13 +28,13 @@
             android:id="@+id/medicineDosage"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
+            android:layout_marginTop="5dp"
             android:text="오후 03:00"
-            android:textColor="#666666"
+            android:textColor="#888888"
             android:textSize="14sp" />
     </LinearLayout>
 
-    <!-- 오른쪽 상태 버튼 (예정 / 종료 / 건너뛰기 등) -->
+    <!-- 오른쪽 상태 버튼 -->
     <TextView
         android:id="@+id/tvStatusButton"
         android:layout_width="wrap_content"
@@ -48,3 +48,4 @@
         android:textStyle="bold" />
 
 </LinearLayout>
+

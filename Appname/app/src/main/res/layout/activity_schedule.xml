@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
@@ -153,7 +154,7 @@
                 android:layout_height="wrap_content"
                 android:orientation="horizontal" />
 
-            <!-- 날짜 그리드 (코드로 채워짐) -->
+            <!-- 날짜 그리드 -->
             <LinearLayout
                 android:id="@+id/calendarGrid"
                 android:layout_width="match_parent"
@@ -200,11 +201,12 @@
         android:id="@+id/bottomNavigation"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_marginBottom="48dp"
         android:background="#FFFFFF"
         android:orientation="horizontal"
         android:weightSum="4"
-        android:paddingTop="12dp"
-        android:paddingBottom="15dp">
+        android:paddingTop="8dp"
+        android:paddingBottom="8dp">
 
         <!-- 홈 -->
         <LinearLayout
