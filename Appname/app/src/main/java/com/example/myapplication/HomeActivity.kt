@@ -1,5 +1,9 @@
+
 package com.example.myapplication
 
+import android.app.AlarmManager
+import android.app.PendingIntent
+import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
@@ -30,6 +34,37 @@ class HomeActivity : AppCompatActivity() {
     private var currentMonth = 0
     private var currentDay = 0
 
+    private var isRestoringAlarms = false
+
+    // AlarmReceiver와 공유하는 알람 식별값
+    private companion object {
+        const val ACTION_ALARM =
+            "com.example.myapplication.ACTION_ALARM"
+
+        const val EXTRA_MEDICINE_NAME = "medicine_name"
+        const val EXTRA_MEDICINE_TIME = "medicine_time"
+        const val EXTRA_ORIGINAL_MEDICINE_TIME =
+            "original_medicine_time"
+        const val EXTRA_MEDICINE_TYPE = "medicine_type"
+        const val EXTRA_GROUP_ID = "group_id"
+        const val EXTRA_DOCUMENT_ID = "document_id"
+        const val EXTRA_SCHEDULE_YEAR = "schedule_year"
+        const val EXTRA_SCHEDULE_MONTH = "schedule_month"
+        const val EXTRA_SCHEDULE_DAY = "schedule_day"
+        const val EXTRA_NOTIFICATION_ID = "notification_id"
+    }
+
+    // ScheduleAddActivity와 동일한 알람 ID 생성 방식
+    private fun createAlarmId(
+        documentId: String,
+        date: String,
+        time: String
+    ): Int {
+        return (("$documentId|$date|$time")
+            .hashCode()
+            .and(0x7FFFFFFF) % 1_000_000) + 1
+    }
+
     // 홈 화면에 표시할 복약 일정 데이터
     private data class HomeMedicationEntry(
         val document: DocumentSnapshot,
@@ -37,6 +72,74 @@ class HomeActivity : AppCompatActivity() {
         val alarmTime: String,
         var status: String
     )
+
+    // =====================================
+// 로그인한 사용자의 이름 불러오기
+// =====================================
+
+    private fun loadUserNameFromFirestore() {
+
+        val currentUser = FirebaseAuth.getInstance().currentUser
+
+        val nameText = findViewById<TextView>(R.id.nameText)
+
+        if (currentUser == null) {
+            nameText?.text = "사용자님"
+            return
+        }
+
+        val userId = currentUser.uid
+
+        // 이름 조회 중 잘못된 기본 이름이 표시되지 않도록 설정
+        nameText?.text = "사용자님"
+
+        FirebaseFirestore.getInstance()
+            .collection("users")
+            .document(userId)
+            .get()
+            .addOnSuccessListener { document ->
+
+                // 조회 도중 로그인 계정이 바뀌었으면 중단
+                if (FirebaseAuth.getInstance().currentUser?.uid != userId) {
+                    return@addOnSuccessListener
+                }
+
+                if (document.exists()) {
+
+                    val userName = document.getString("name")
+
+                    if (!userName.isNullOrBlank()) {
+                        nameText?.text = "${userName}님"
+                    } else {
+                        nameText?.text = "사용자님"
+                    }
+
+                    Log.d(
+                        "HOME_USER",
+                        "사용자 이름 조회 성공: $userName"
+                    )
+
+                } else {
+
+                    nameText?.text = "사용자님"
+
+                    Log.e(
+                        "HOME_USER",
+                        "users 컬렉션에서 사용자 문서를 찾을 수 없습니다. UID=$userId"
+                    )
+                }
+            }
+            .addOnFailureListener { e ->
+
+                nameText?.text = "사용자님"
+
+                Log.e(
+                    "HOME_USER",
+                    "사용자 이름 조회 실패",
+                    e
+                )
+            }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -74,6 +177,8 @@ class HomeActivity : AppCompatActivity() {
         }
 
         updateTodayDateText()
+
+        loadUserNameFromFirestore()
 
         ViewCompat.setOnApplyWindowInsetsListener(
             findViewById(R.id.main)
@@ -117,7 +222,480 @@ class HomeActivity : AppCompatActivity() {
 
         updateTodayDateText()
         loadTodayMedicationsFromFirestore()
+
+        // 앱으로 돌아왔을 때 정확한 알람 권한을 확인하고
+        // 허용되어 있으면 기존 복약 알람을 다시 예약
+        restoreMedicationAlarmsIfAllowed()
     }
+
+    // =====================================
+    // 정확한 알람 권한 확인 후 기존 일정 재예약
+    // =====================================
+
+    private fun restoreMedicationAlarmsIfAllowed() {
+
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            return
+        }
+
+        val alarmManager =
+            getSystemService(Context.ALARM_SERVICE) as AlarmManager
+
+        if (!alarmManager.canScheduleExactAlarms()) {
+            Log.d(
+                "HOME_MEDICATION",
+                "정확한 알람 권한이 없어 기존 알람 재예약을 건너뜁니다."
+            )
+            return
+        }
+
+        if (isRestoringAlarms) {
+            return
+        }
+
+        val userId = FirebaseAuth.getInstance().currentUser?.uid
+
+        if (userId.isNullOrBlank()) {
+            return
+        }
+
+        isRestoringAlarms = true
+
+        FirebaseFirestore.getInstance()
+            .collection("medicationsSchedules")
+            .whereEqualTo("userId", userId)
+            .get()
+            .addOnSuccessListener { documents ->
+
+                if (FirebaseAuth.getInstance().currentUser?.uid != userId) {
+                    isRestoringAlarms = false
+                    return@addOnSuccessListener
+                }
+
+                var scheduledCount = 0
+
+                for (document in documents) {
+
+                    try {
+
+                        val data = document.data
+
+                        val type =
+                            document.getString("type") ?: "medicine"
+
+                        if (
+                            type != "medicine" &&
+                            type != "복약"
+                        ) {
+                            continue
+                        }
+
+                        val title =
+                            document.getString("title") ?: "복약 알림"
+
+                        val startDate =
+                            document.getString("startDate") ?: ""
+
+                        val endDate =
+                            document.getString("endDate") ?: startDate
+
+                        val scheduleDates =
+                            (document.get("scheduleDates") as? List<*>)
+                                ?.filterIsInstance<String>()
+                                ?: emptyList()
+
+                        val savedAlarms =
+                            document.get("alarms") as? List<*>
+
+                        val alarmTimes =
+                            savedAlarms
+                                ?.mapNotNull { it as? String }
+                                ?.map { it.trim() }
+                                ?.filter { it.isNotBlank() }
+                                ?.distinct()
+                                ?: emptyList()
+
+                        val originalAlarms =
+                            if (alarmTimes.isNotEmpty()) {
+                                alarmTimes
+                            } else {
+                                val fallbackTime =
+                                    document.getString("scheduleTime")
+
+                                if (fallbackTime.isNullOrBlank()) {
+                                    emptyList()
+                                } else {
+                                    listOf(fallbackTime.trim())
+                                }
+                            }
+
+                        if (originalAlarms.isEmpty()) {
+                            continue
+                        }
+
+                        // 기존 일정 날짜 + 미룬 알람의 변경 날짜
+                        // 두 종류의 날짜를 모두 재예약 대상에 포함
+                        val datesToRestore = mutableSetOf<String>()
+
+                        if (scheduleDates.isNotEmpty()) {
+
+                            datesToRestore.addAll(scheduleDates)
+
+                        } else if (
+                            startDate.isNotBlank() &&
+                            endDate.isNotBlank()
+                        ) {
+
+                            val start = parseDateString(startDate)
+                            val end = parseDateString(endDate)
+
+                            if (start != null && end != null) {
+
+                                val dateCalendar =
+                                    start.clone() as Calendar
+
+                                while (!dateCalendar.after(end)) {
+
+                                    datesToRestore.add(
+                                        String.format(
+                                            Locale.KOREA,
+                                            "%04d-%02d-%02d",
+                                            dateCalendar.get(Calendar.YEAR),
+                                            dateCalendar.get(Calendar.MONTH) + 1,
+                                            dateCalendar.get(Calendar.DAY_OF_MONTH)
+                                        )
+                                    )
+
+                                    dateCalendar.add(
+                                        Calendar.DAY_OF_MONTH,
+                                        1
+                                    )
+                                }
+                            }
+                        }
+
+                        // 다음 날 등 원래 복약 기간 밖에 있는 변경 날짜 추가
+                        val overrideData =
+                            data["dailyAlarmOverrides"] as? Map<*, *>
+
+                        overrideData?.keys?.forEach { key ->
+
+                            val overrideDate = key as? String
+                                ?: return@forEach
+
+                            if (parseDateString(overrideDate) != null) {
+                                datesToRestore.add(overrideDate)
+                            }
+                        }
+
+                        for (date in datesToRestore.sorted()) {
+
+                            // 오늘 이전 날짜는 재예약하지 않음
+                            val dateCalendar = parseDateString(date)
+                                ?: continue
+
+                            val todayCalendar = Calendar.getInstance().apply {
+                                set(Calendar.HOUR_OF_DAY, 0)
+                                set(Calendar.MINUTE, 0)
+                                set(Calendar.SECOND, 0)
+                                set(Calendar.MILLISECOND, 0)
+                            }
+
+                            if (dateCalendar.before(todayCalendar)) {
+                                continue
+                            }
+
+                            val overrides = getDailyAlarmOverrides(
+                                data,
+                                date
+                            )
+
+                            val deletedTimes = getDeletedAlarmTimes(
+                                data,
+                                date
+                            )
+
+                            for (originalTime in originalAlarms) {
+
+                                val normalizedOriginal =
+                                    originalTime.trim()
+
+                                // 삭제된 원래 알람은 제외
+                                if (normalizedOriginal in deletedTimes) {
+                                    continue
+                                }
+
+                                val changedTime =
+                                    overrides[normalizedOriginal]
+                                        ?: normalizedOriginal
+
+                                val normalizedChanged =
+                                    changedTime.trim()
+
+                                // 변경된 시간도 삭제되었는지 확인
+                                if (normalizedChanged in deletedTimes) {
+                                    continue
+                                }
+
+                                val originalStatus = getMedicationStatus(
+                                    data,
+                                    date,
+                                    normalizedOriginal
+                                )
+
+                                val changedStatus = getMedicationStatus(
+                                    data,
+                                    date,
+                                    normalizedChanged
+                                )
+
+                                // 완료, 건너뛰기, 삭제된 알람은 재예약하지 않음
+                                if (
+                                    originalStatus == "COMPLETED" ||
+                                    originalStatus == "SKIPPED" ||
+                                    originalStatus == "DELETED"
+                                ) {
+                                    continue
+                                }
+
+                                if (
+                                    changedStatus == "COMPLETED" ||
+                                    changedStatus == "SKIPPED" ||
+                                    changedStatus == "DELETED"
+                                ) {
+                                    continue
+                                }
+
+                                // 원래 알람이 미뤄졌고 변경 시간이 없는 경우 제외
+                                if (
+                                    originalStatus.startsWith("DELAYED") &&
+                                    !overrides.containsKey(normalizedOriginal)
+                                ) {
+                                    continue
+                                }
+
+                                val triggerTime = parseAlarmTimeToMillis(
+                                    date,
+                                    normalizedChanged
+                                )
+
+                                // 이미 지난 알람은 재예약하지 않음
+                                if (triggerTime <= System.currentTimeMillis()) {
+                                    continue
+                                }
+
+                                scheduleRestoredAlarm(
+                                    documentId = document.id,
+                                    medicineName = title,
+                                    date = date,
+                                    originalTime = normalizedOriginal,
+                                    changedTime = normalizedChanged,
+                                    triggerTime = triggerTime
+                                )
+
+                                scheduledCount++
+                            }
+                        }
+
+                    } catch (e: Exception) {
+
+                        Log.e(
+                            "HOME_MEDICATION",
+                            "기존 알람 재예약 중 오류: ${document.id}",
+                            e
+                        )
+                    }
+                }
+
+                Log.d(
+                    "HOME_MEDICATION",
+                    "기존 복약 알람 재예약 완료: ${scheduledCount}개"
+                )
+
+                isRestoringAlarms = false
+            }
+            .addOnFailureListener { e ->
+
+                Log.e(
+                    "HOME_MEDICATION",
+                    "기존 복약 일정 재조회 실패",
+                    e
+                )
+
+                isRestoringAlarms = false
+            }
+    }
+
+    // =====================================
+    // yyyy-MM-dd 날짜를 Calendar로 변환
+    // =====================================
+
+    private fun parseDateString(date: String): Calendar? {
+
+        return try {
+
+            val parts = date.split("-")
+
+            if (parts.size != 3) {
+                return null
+            }
+
+            Calendar.getInstance().apply {
+
+                set(Calendar.YEAR, parts[0].toInt())
+                set(Calendar.MONTH, parts[1].toInt() - 1)
+                set(Calendar.DAY_OF_MONTH, parts[2].toInt())
+
+                set(Calendar.HOUR_OF_DAY, 0)
+                set(Calendar.MINUTE, 0)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+            }
+
+        } catch (e: Exception) {
+
+            Log.e(
+                "HOME_MEDICATION",
+                "날짜 변환 실패: $date",
+                e
+            )
+
+            null
+        }
+    }
+
+    // =====================================
+    // 기존 복약 알람 재등록
+    // =====================================
+
+    private fun scheduleRestoredAlarm(
+        documentId: String,
+        medicineName: String,
+        date: String,
+        originalTime: String,
+        changedTime: String,
+        triggerTime: Long
+    ) {
+
+        val alarmManager =
+            getSystemService(Context.ALARM_SERVICE) as AlarmManager
+
+        val notificationId =
+            createAlarmId(
+                documentId,
+                date,
+                originalTime
+            )
+
+        val dateParts = date.split("-")
+
+        if (dateParts.size != 3) {
+            return
+        }
+
+        val intent = Intent(
+            this,
+            AlarmReceiver::class.java
+        ).apply {
+
+            action = ACTION_ALARM
+
+            putExtra(
+                EXTRA_MEDICINE_NAME,
+                medicineName
+            )
+
+            putExtra(
+                EXTRA_MEDICINE_TIME,
+                changedTime
+            )
+
+            putExtra(
+                EXTRA_ORIGINAL_MEDICINE_TIME,
+                originalTime
+            )
+
+            putExtra(
+                EXTRA_MEDICINE_TYPE,
+                "medicine"
+            )
+
+            putExtra(
+                EXTRA_GROUP_ID,
+                documentId
+            )
+
+            putExtra(
+                EXTRA_DOCUMENT_ID,
+                documentId
+            )
+
+            putExtra(
+                EXTRA_SCHEDULE_YEAR,
+                dateParts[0].toInt()
+            )
+
+            putExtra(
+                EXTRA_SCHEDULE_MONTH,
+                dateParts[1].toInt()
+            )
+
+            putExtra(
+                EXTRA_SCHEDULE_DAY,
+                dateParts[2].toInt()
+            )
+
+            putExtra(
+                EXTRA_NOTIFICATION_ID,
+                notificationId
+            )
+        }
+
+        val pendingIntent = PendingIntent.getBroadcast(
+            this,
+            notificationId,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or
+                    PendingIntent.FLAG_IMMUTABLE
+        )
+
+        try {
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+
+                alarmManager.setExactAndAllowWhileIdle(
+                    AlarmManager.RTC_WAKEUP,
+                    triggerTime,
+                    pendingIntent
+                )
+
+            } else {
+
+                alarmManager.setExact(
+                    AlarmManager.RTC_WAKEUP,
+                    triggerTime,
+                    pendingIntent
+                )
+            }
+
+            Log.d(
+                "HOME_MEDICATION",
+                "알람 재예약 성공: $medicineName / $date / $changedTime"
+            )
+
+        } catch (e: SecurityException) {
+
+            Log.e(
+                "HOME_MEDICATION",
+                "정확한 알람 재예약 권한 오류",
+                e
+            )
+        }
+    }
+
+    // =====================================
+    // 오늘 날짜 표시
+    // =====================================
 
     private fun updateTodayDateText() {
 
@@ -149,7 +727,10 @@ class HomeActivity : AppCompatActivity() {
         )
     }
 
+    // =====================================
     // 복약 시간 문자열을 밀리초로 변환
+    // =====================================
+
     private fun parseAlarmTimeToMillis(
         dateStr: String,
         timeStr: String
@@ -212,7 +793,10 @@ class HomeActivity : AppCompatActivity() {
         }
     }
 
+    // =====================================
     // 기존 상태 필드 이름 생성
+    // =====================================
+
     private fun makeStatusKey(time: String): String {
 
         return "status_" + time
@@ -221,7 +805,10 @@ class HomeActivity : AppCompatActivity() {
             .replace(" ", "_")
     }
 
+    // =====================================
     // dailyStatus에서 날짜별 상태 가져오기
+    // =====================================
+
     private fun getDailyStatus(
         documentData: Map<String, Any>,
         date: String,
@@ -243,7 +830,10 @@ class HomeActivity : AppCompatActivity() {
         return matchedEntry?.value as? String
     }
 
+    // =====================================
     // 특정 날짜에 삭제된 알람 시간 가져오기
+    // =====================================
+
     private fun getDeletedAlarmTimes(
         documentData: Map<String, Any>,
         date: String
@@ -264,7 +854,10 @@ class HomeActivity : AppCompatActivity() {
             .toSet()
     }
 
+    // =====================================
     // 특정 날짜의 변경된 복약 시간 가져오기
+    // =====================================
+
     private fun getDailyAlarmOverrides(
         documentData: Map<String, Any>,
         date: String
@@ -294,6 +887,10 @@ class HomeActivity : AppCompatActivity() {
         }.toMap()
     }
 
+    // =====================================
+    // 복약 상태 가져오기
+    // =====================================
+
     private fun getMedicationStatus(
         documentData: Map<String, Any>,
         date: String,
@@ -317,7 +914,10 @@ class HomeActivity : AppCompatActivity() {
             ?: "EXPECTED"
     }
 
+    // =====================================
     // dailyStatus 날짜별 데이터 복사 및 수정
+    // =====================================
+
     private fun updateDailyStatusMap(
         existingData: Any?,
         date: String,
@@ -362,7 +962,10 @@ class HomeActivity : AppCompatActivity() {
         return result
     }
 
+    // =====================================
     // 복용 시간이 지난 경우 자동 건너뛰기
+    // =====================================
+
     private fun updateSkippedStatus(
         document: DocumentSnapshot,
         date: String,
@@ -411,7 +1014,10 @@ class HomeActivity : AppCompatActivity() {
             }
     }
 
+    // =====================================
     // 오늘 복약 일정 불러오기
+    // =====================================
+
     private fun loadTodayMedicationsFromFirestore() {
 
         val currentUser = FirebaseAuth.getInstance().currentUser
@@ -490,16 +1096,31 @@ class HomeActivity : AppCompatActivity() {
                                 ?.filterIsInstance<String>()
                                 ?: emptyList()
 
+                        // 오늘 날짜가 미룬 알람의 변경 날짜인지 확인
+                        val overrideDateKeys =
+                            (documentData["dailyAlarmOverrides"] as? Map<*, *>)
+                                ?.keys
+                                ?.mapNotNull { it as? String }
+                                ?: emptyList()
+
+                        val isOverrideDate =
+                            formattedTodayStr in overrideDateKeys
+
+                        // 기존 일정 날짜 또는 미룬 알람 날짜라면 표시
                         val isTodayMatch =
                             if (scheduleDates.isNotEmpty()) {
 
-                                formattedTodayStr in scheduleDates
+                                formattedTodayStr in scheduleDates ||
+                                        isOverrideDate
 
                             } else {
 
-                                startDate.isNotBlank() &&
-                                        endDate.isNotBlank() &&
-                                        formattedTodayStr in startDate..endDate
+                                val isInDateRange =
+                                    startDate.isNotBlank() &&
+                                            endDate.isNotBlank() &&
+                                            formattedTodayStr in startDate..endDate
+
+                                isInDateRange || isOverrideDate
                             }
 
                         if (!isTodayMatch) continue
@@ -605,6 +1226,7 @@ class HomeActivity : AppCompatActivity() {
                             totalAlarmCount++
 
                             // 예정 시간이 31분 이상 지난 경우 자동 건너뛰기
+                            // 미룬 알람은 DELAYED 상태인 원래 시간과 구분하여 처리
                             val alarmMillis = parseAlarmTimeToMillis(
                                 formattedTodayStr,
                                 normalizedAlarmTime
@@ -715,10 +1337,7 @@ class HomeActivity : AppCompatActivity() {
                                 )
                             }
 
-                            "SKIPPED",
-                            "DELAYED",
-                            "DELAYED_10",
-                            "DELAYED_30" -> {
+                            "SKIPPED" -> {
 
                                 tvStatus?.text = "종료"
 
@@ -728,6 +1347,21 @@ class HomeActivity : AppCompatActivity() {
 
                                 backgroundDrawable.setColor(
                                     Color.parseColor("#E2E3E5")
+                                )
+                            }
+
+                            "DELAYED",
+                            "DELAYED_10",
+                            "DELAYED_30" -> {
+
+                                tvStatus?.text = "미룸"
+
+                                tvStatus?.setTextColor(
+                                    Color.parseColor("#1F4E79")
+                                )
+
+                                backgroundDrawable.setColor(
+                                    Color.parseColor("#DDEBF7")
                                 )
                             }
 
@@ -796,7 +1430,10 @@ class HomeActivity : AppCompatActivity() {
             }
     }
 
+    // =====================================
     // 상단 복약 횟수 표시
+    // =====================================
+
     private fun updateTopMedicineTag(count: Int) {
 
         val tvMedicineTagText =
@@ -805,7 +1442,10 @@ class HomeActivity : AppCompatActivity() {
         tvMedicineTagText?.text = "복약 ${count}회"
     }
 
+    // =====================================
     // 상단 병원 내원 횟수 표시
+    // =====================================
+
     private fun updateTopHospitalTag(count: Int) {
 
         val tvHospitalTagText =
@@ -814,7 +1454,10 @@ class HomeActivity : AppCompatActivity() {
         tvHospitalTagText?.text = "병원 내원 ${count}회"
     }
 
+    // =====================================
     // 하단 네비게이션 색상 고정
+    // =====================================
+
     private fun setBottomNavigationStyle() {
 
         val tabIds = listOf(

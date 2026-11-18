@@ -2,17 +2,31 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- 기본 권한 -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.INTERNET" />
-    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+    <uses-permission
+        android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+
+    <uses-feature
+        android:name="android.hardware.camera.any"
+        android:required="false" />
+
+    <!-- 알림 권한 -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- 정확한 알람 권한 -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
-    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
+    <!-- 기기 재부팅 후 알람 복구 -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
+    <!-- 기기 절전 중 알람 처리 -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <application
         android:allowBackup="true"
@@ -24,73 +38,120 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.MyApplication">
 
+        <!-- 녹음 서비스 -->
         <service
             android:name=".RecordingService"
             android:exported="false"
             android:foregroundServiceType="microphone" />
 
+        <!-- Activity -->
         <activity
             android:name=".HomeActivity"
             android:exported="false" />
+
         <activity
             android:name=".LoginActivity"
             android:exported="true">
+
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+
         </activity>
+
         <activity
             android:name=".MedicineCaptureActivity"
             android:exported="false" />
+
         <activity
             android:name=".OcrLoadingActivity"
             android:exported="false" />
+
         <activity
             android:name=".OcrResultActivity"
             android:exported="false" />
+
         <activity
             android:name=".ConsultationRecordActivity"
             android:exported="false" />
+
         <activity
             android:name=".SummaryLoadingActivity"
             android:exported="false" />
+
         <activity
             android:name=".SummaryResultActivity"
             android:exported="false" />
+
         <activity
             android:name=".ScheduleRegisteredActivity"
             android:exported="false" />
+
         <activity
             android:name=".ConsultationHistoryActivity"
             android:exported="false" />
+
         <activity
             android:name=".MedicineDetailActivity"
             android:exported="false" />
+
         <activity
             android:name=".AlarmSettingActivity"
             android:exported="false" />
+
         <activity
             android:name=".AlarmRegisteredActivity"
             android:exported="false" />
+
         <activity
             android:name=".ScheduleActivity"
             android:exported="false" />
+
         <activity
             android:name=".ScheduleAddActivity"
             android:exported="false" />
+
         <activity android:name=".MyInfoActivity" />
+
         <activity android:name=".RateDetailActivity" />
+
         <activity android:name=".AlarmSettinginfoActivity" />
+
         <activity
             android:name=".ConsultationDetailActivity"
             android:exported="false" />
 
-        <!-- 🎯 알람 수신을 위한 AlarmReceiver 등록 -->
+        <!-- 복약 알림 수신 -->
         <receiver
             android:name=".AlarmReceiver"
             android:enabled="true"
             android:exported="false" />
+
+        <!-- 기존 복약 알람 복구 -->
+        <receiver
+            android:name=".AlarmRestoreReceiver"
+            android:enabled="true"
+            android:exported="false">
+
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+
+            <intent-filter>
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+
+        </receiver>
+
+        <service
+            android:name=".AlarmSoundService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
 
     </application>
 

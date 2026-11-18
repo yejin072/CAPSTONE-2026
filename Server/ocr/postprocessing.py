@@ -1,4 +1,3 @@
-
 import itertools
 import json
 import re
@@ -24,7 +23,7 @@ DRUG_MATCH_ACCEPT_SCORE = 80.0
 
 MEDICINE_ENDING_PATTERN = re.compile(
     r".+?"
-    r"(?:정제|정|캡슐|캅셀|시럽|연고|크림|겔|패치)"
+    r"(?:정제|정|캡슐|캅셀|시럽|연고|크림|겔|패치|점안액|안연고|산제|과립|액제|현탁액|흡입액)"
     r"(?:"
     r"\d+(?:\.\d+)?"
     r"(?:mg|g|밀리그램|밀리그람|그램|mL|ml|밀리리터|μg|마이크로그램)?"

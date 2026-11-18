@@ -39,17 +39,36 @@ class ScheduleRegisteredActivity : AppCompatActivity() {
             val medicineContainer = findViewById<LinearLayout>(R.id.registeredMedicineContainer)
             if (medicineContainer != null && title.isNotEmpty()) {
                 medicineContainer.removeAllViews()
-                val titleTextView = TextView(this).apply {
-                    text = "$title ($startDate ~ $endDate)"
-                    textSize = 15f
-                    setTextColor(Color.parseColor("#1A1A1A"))
+                // 약 정보 전체를 담는 세로 레이아웃
+                val medicineItem = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(0, 8, 0, 8)
+                }
 
-                    // 약 이름을 누르면 다이얼로그 호출
+                // 약 이름
+                val nameTextView = TextView(this).apply {
+                    text = title
+                    textSize = 16f
+                    setTextColor(Color.parseColor("#1A1A1A"))
+                    setTypeface(null, android.graphics.Typeface.BOLD)
+
                     setOnClickListener {
                         showScheduleManageDialog(title, documentId)
                     }
                 }
-                medicineContainer.addView(titleTextView)
+
+                // 복용 횟수 / 복용 일수
+                val infoTextView = TextView(this).apply {
+                    text = "(2회 / 5일)"
+                    textSize = 13f
+                    setTextColor(Color.parseColor("#888888"))
+                    setPadding(0, 4, 0, 0)
+                }
+
+                medicineItem.addView(nameTextView)
+                medicineItem.addView(infoTextView)
+
+                medicineContainer.addView(medicineItem)
             }
         } else {
             setContentView(R.layout.activity_schedule_registered)

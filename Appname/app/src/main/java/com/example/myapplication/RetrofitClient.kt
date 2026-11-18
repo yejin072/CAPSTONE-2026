@@ -9,6 +9,7 @@ object RetrofitClient {
     private const val BASE_URL =
         "https://capstone-2026-755411412293.asia-southeast1.run.app/"
 
+
     private val okHttpClient = OkHttpClient.Builder()
         .connectTimeout(30, TimeUnit.SECONDS)
         .writeTimeout(180, TimeUnit.SECONDS)
