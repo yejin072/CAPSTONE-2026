@@ -18,6 +18,7 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import kotlin.jvm.java
 import kotlin.math.roundToInt
 
 class MyInfoActivity : AppCompatActivity() {
@@ -56,32 +57,47 @@ class MyInfoActivity : AppCompatActivity() {
             return
         }
 
+        // 복용률 상세보기
         findViewById<LinearLayout>(R.id.btnRateDetail).setOnClickListener {
             startActivity(Intent(this, RateDetailActivity::class.java))
         }
 
+        // 알림 설정
         findViewById<LinearLayout>(R.id.btnAlarmSettinginfo).setOnClickListener {
             startActivity(Intent(this, AlarmSettinginfoActivity::class.java))
         }
 
+        // 보호자 추가하기
+        findViewById<LinearLayout>(R.id.btnGuardianAdd).setOnClickListener {
+            Toast.makeText(
+                this,
+                "보호자 연결 기능을 준비 중입니다.",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+
+        // 하단 홈 탭
         findViewById<LinearLayout>(R.id.tabHome).setOnClickListener {
             startActivity(Intent(this, HomeActivity::class.java))
             overridePendingTransition(0, 0)
             finish()
         }
 
+        // 하단 일정 탭
         findViewById<LinearLayout>(R.id.tabSchedule).setOnClickListener {
             startActivity(Intent(this, ScheduleActivity::class.java))
             overridePendingTransition(0, 0)
             finish()
         }
 
+        // 하단 녹음 탭
         findViewById<LinearLayout>(R.id.tabRecord).setOnClickListener {
             startActivity(Intent(this, ConsultationRecordActivity::class.java))
             overridePendingTransition(0, 0)
             finish()
         }
 
+        // 로그아웃
         findViewById<Button>(R.id.btnLogout).setOnClickListener {
             auth.signOut()
 
@@ -107,6 +123,7 @@ class MyInfoActivity : AppCompatActivity() {
         calculateAndApplyRate()
     }
 
+    // 로그인 화면으로 이동
     private fun moveToLogin() {
         val intent = Intent(this, LoginActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or
@@ -117,16 +134,19 @@ class MyInfoActivity : AppCompatActivity() {
         finish()
     }
 
+    // 현재 로그인 계정이 작업 시작 시점과 같은지 확인
     private fun isSameUser(userId: String): Boolean {
         return auth.currentUser?.uid == userId
     }
 
+    // 날짜 형식
     private fun dateFormat(): SimpleDateFormat {
         return SimpleDateFormat("yyyy-MM-dd", Locale.KOREA).apply {
             isLenient = false
         }
     }
 
+    // 문자열을 날짜로 변환
     private fun parseDate(value: String): Date? {
         return try {
             dateFormat().parse(value)
@@ -136,14 +156,17 @@ class MyInfoActivity : AppCompatActivity() {
         }
     }
 
+    // 날짜를 문자열로 변환
     private fun formatDate(date: Date): String {
         return dateFormat().format(date)
     }
 
+    // 오늘 날짜
     private fun todayString(): String {
         return formatDate(Date())
     }
 
+    // 로그인한 사용자 프로필 불러오기
     private fun loadUserProfile() {
         val user = auth.currentUser ?: return
         val userId = user.uid
@@ -187,7 +210,7 @@ class MyInfoActivity : AppCompatActivity() {
             }
     }
 
-    // 이번 달의 완전한 월요일~일요일 주차를 생성한다.
+    // 이번 달의 완전한 월요일~일요일 주차 생성
     private fun generateMonthlyWeeks(): List<Pair<String, String>> {
         val result = mutableListOf<Pair<String, String>>()
 
@@ -231,7 +254,7 @@ class MyInfoActivity : AppCompatActivity() {
         return result
     }
 
-    // 월간 통계는 해당 월 1일~말일 전체를 사용한다.
+    // 월간 통계 범위: 해당 월 1일~말일
     private fun getCurrentMonthRange(): Pair<String, String> {
         val startCalendar = Calendar.getInstance().apply {
             set(Calendar.DAY_OF_MONTH, 1)
@@ -248,9 +271,8 @@ class MyInfoActivity : AppCompatActivity() {
         )
     }
 
-    // 저장된 scheduleDates 또는 startDate~endDate에서
-    // 통계 기간에 해당하는 날짜를 가져온다.
-    // 미래 날짜도 분모 집계를 위해 포함한다.
+    // 통계 기간에 해당하는 복약 일정 날짜 가져오기
+    // 미래 날짜도 분모 집계를 위해 포함
     private fun getScheduleDates(
         doc: DocumentSnapshot,
         reportStart: String,
@@ -301,6 +323,7 @@ class MyInfoActivity : AppCompatActivity() {
         return result
     }
 
+    // 복약 알람 시간 가져오기
     private fun getMedicineAlarmTimes(doc: DocumentSnapshot): List<String> {
         val alarms = (doc.get("alarms") as? List<*>)
             ?.mapNotNull { it as? String }
@@ -320,7 +343,7 @@ class MyInfoActivity : AppCompatActivity() {
         }
     }
 
-    // dailyStatus[날짜][원래 알람 시간]을 확인한다.
+    // 날짜별 복약 상태 가져오기
     private fun getDailyStatus(
         doc: DocumentSnapshot,
         date: String,
@@ -340,7 +363,7 @@ class MyInfoActivity : AppCompatActivity() {
             ?: ""
     }
 
-    // 원래 알람 또는 변경된 알람 시간이 삭제 목록에 있으면 제외한다.
+    // 삭제된 알람인지 확인
     private fun isDeletedAlarm(
         doc: DocumentSnapshot,
         date: String,
@@ -361,6 +384,7 @@ class MyInfoActivity : AppCompatActivity() {
                 (!changedTime.isNullOrBlank() && changedTime in deletedTimes)
     }
 
+    // 복약 달성률 계산 및 적용
     private fun calculateAndApplyRate() {
         val userId = auth.currentUser?.uid ?: run {
             moveToLogin()
@@ -403,7 +427,7 @@ class MyInfoActivity : AppCompatActivity() {
                     val alarms = getMedicineAlarmTimes(doc)
                     if (alarms.isEmpty()) continue
 
-                    // 월 전체 날짜를 가져오므로 미래 일정도 포함된다.
+                    // 월 전체 날짜를 가져오므로 미래 일정도 포함
                     val dates = getScheduleDates(
                         doc = doc,
                         reportStart = monthStart,
@@ -432,7 +456,7 @@ class MyInfoActivity : AppCompatActivity() {
                             }
 
                             // 1. 월간 분모: 해당 월에 예정된 모든 유효 알람
-                            // 미래 날짜도 포함한다.
+                            // 미래 날짜도 포함
                             monthlyScheduled++
 
                             // 2. 월간 분자: 오늘까지 실제 완료된 알람만 포함
@@ -440,8 +464,7 @@ class MyInfoActivity : AppCompatActivity() {
                                 monthlyTaken++
                             }
 
-                            // 3. 주간 분모와 분자도 별도로 집계한다.
-                            // 기존 주간 차트에 해당하는 날짜만 반영한다.
+                            // 3. 주간 분모와 분자 별도 집계
                             if (weekIndex != -1) {
                                 weeklyScheduled[weekIndex]++
 
@@ -460,7 +483,7 @@ class MyInfoActivity : AppCompatActivity() {
                     }
                 }
 
-                // 월간 달성률 = 월간 완료 횟수 / 월간 예정 횟수 * 100
+                // 월간 달성률 = 완료 횟수 / 예정 횟수 * 100
                 val monthlyRate = if (monthlyScheduled > 0) {
                     (monthlyTaken.toDouble() / monthlyScheduled.toDouble() * 100.0)
                         .roundToInt()
@@ -469,6 +492,7 @@ class MyInfoActivity : AppCompatActivity() {
                     0
                 }
 
+                // 주간 통계 데이터 생성
                 val weeklyStats = hashMapOf<String, Any>()
 
                 for (index in weeks.indices) {
@@ -498,6 +522,7 @@ class MyInfoActivity : AppCompatActivity() {
 
                 if (!isSameUser(userId)) return@addOnSuccessListener
 
+                // 화면에 월간 달성률 적용
                 tvMyInfoRate.text = monthlyRate.toString()
                 progressBarMyInfo.progress = monthlyRate
 
@@ -508,6 +533,7 @@ class MyInfoActivity : AppCompatActivity() {
                             "달성률=$monthlyRate%"
                 )
 
+                // Firestore에 복약 달성률 저장
                 val rateData = hashMapOf<String, Any>(
                     "userId" to userId,
                     "monthlyScheduled" to monthlyScheduled,
