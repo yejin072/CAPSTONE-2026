@@ -1,4 +1,3 @@
-
 package com.example.myapplication
 
 import android.content.Intent
@@ -10,6 +9,7 @@ import android.text.InputType
 import android.util.TypedValue
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
@@ -26,13 +26,13 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
 import kotlinx.coroutines.launch
 import java.util.Calendar
-import android.widget.TextView
 
 class LoginActivity : AppCompatActivity() {
 
     private lateinit var auth: FirebaseAuth
     private lateinit var credentialManager: CredentialManager
     private lateinit var db: FirebaseFirestore
+
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -41,26 +41,31 @@ class LoginActivity : AppCompatActivity() {
         auth = FirebaseAuth.getInstance()
         db = FirebaseFirestore.getInstance()
 
-        // 이미 로그인된 사용자인지 먼저 확인
-        val currentUser = auth.currentUser
-
-        if (currentUser != null) {
-            // 기존 로그인 사용자: 출생 연도 확인 후 홈으로 이동
-            checkUserProfile(currentUser.uid)
-            return
-        }
-
-        // 로그아웃 상태인 경우에만 Google 로그인 기능 초기화
+        // 로그인 버튼 초기화
         credentialManager = CredentialManager.create(this)
 
-        val googleButton = findViewById<LinearLayout>(R.id.googleButton)
+        val googleButton =
+            findViewById<LinearLayout>(R.id.googleButton)
 
+        val guardianButton =
+            findViewById<LinearLayout>(R.id.guardianButton)
+
+        // Google 로그인
         googleButton.setOnClickListener {
             signInWithGoogle()
         }
+
+        // 보호자 로그인 화면으로 이동
+        guardianButton.setOnClickListener {
+            val intent = Intent(
+                this,
+                GuardianLoginActivity::class.java
+            )
+            startActivity(intent)
+        }
     }
 
-    // Google 버튼 전용 로그인 요청
+    // Google 로그인 요청
     private fun signInWithGoogle() {
 
         lifecycleScope.launch {
@@ -132,7 +137,10 @@ class LoginActivity : AppCompatActivity() {
     // Google ID Token으로 Firebase 로그인
     private fun firebaseAuthWithGoogle(idToken: String) {
 
-        val credential = GoogleAuthProvider.getCredential(idToken, null)
+        val credential = GoogleAuthProvider.getCredential(
+            idToken,
+            null
+        )
 
         auth.signInWithCredential(credential)
             .addOnCompleteListener(this) { task ->
@@ -183,13 +191,8 @@ class LoginActivity : AppCompatActivity() {
                 val birthYear = document.getLong("birthYear")
 
                 if (birthYear != null) {
-
-                    // 이미 출생 연도가 등록된 사용자
                     moveToHome()
-
                 } else {
-
-                    // 처음 로그인했거나 출생 연도가 없는 사용자
                     showBirthYearDialog(userId)
                 }
             }
@@ -219,7 +222,6 @@ class LoginActivity : AppCompatActivity() {
     // 최초 로그인 사용자에게 출생 연도 입력받기
     private fun showBirthYearDialog(userId: String) {
 
-        // 출생 연도 입력창
         val input = EditText(this).apply {
             hint = "예: 2002"
             inputType = InputType.TYPE_CLASS_NUMBER
@@ -264,7 +266,6 @@ class LoginActivity : AppCompatActivity() {
             .setPositiveButton("등록", null)
             .setNegativeButton("취소") { _, _ ->
 
-                // 입력 취소 시 로그아웃
                 auth.signOut()
 
                 Toast.makeText(
@@ -285,11 +286,15 @@ class LoginActivity : AppCompatActivity() {
                 )
             )
 
-            titleView?.setTextColor(Color.parseColor("#172B4D"))
+            titleView?.setTextColor(
+                Color.parseColor("#172B4D")
+            )
 
             dialog.findViewById<TextView>(
                 android.R.id.message
-            )?.setTextColor(Color.parseColor("#333333"))
+            )?.setTextColor(
+                Color.parseColor("#333333")
+            )
 
             // 흰색 팝업 배경
             dialog.window?.setBackgroundDrawable(
@@ -301,6 +306,7 @@ class LoginActivity : AppCompatActivity() {
 
             // 등록 버튼 디자인 및 클릭 이벤트
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).apply {
+
                 setTextColor(Color.parseColor("#172B4D"))
                 textSize = 16f
                 typeface = Typeface.DEFAULT_BOLD
@@ -333,7 +339,6 @@ class LoginActivity : AppCompatActivity() {
                         return@setOnClickListener
                     }
 
-                    // Firestore에 저장
                     saveUserProfile(userId, birthYear)
 
                     dialog.dismiss()
@@ -351,7 +356,10 @@ class LoginActivity : AppCompatActivity() {
     }
 
     // 사용자 이름과 출생 연도를 Firestore에 저장
-    private fun saveUserProfile(userId: String, birthYear: Int) {
+    private fun saveUserProfile(
+        userId: String,
+        birthYear: Int
+    ) {
 
         val currentUser = auth.currentUser ?: return
 
@@ -396,6 +404,46 @@ class LoginActivity : AppCompatActivity() {
             }
     }
 
+    // 현재 로그인 계정이 사용자 계정인지 보호자 계정인지 확인
+    private fun checkCurrentAccount(userId: String) {
+
+        db.collection("guardians")
+            .document(userId)
+            .get()
+            .addOnSuccessListener { document ->
+
+                if (document.exists()) {
+
+                    // 보호자 계정인 경우
+                    auth.signOut()
+
+                    Toast.makeText(
+                        this,
+                        "보호자 로그인 화면에서 로그인해 주세요.",
+                        Toast.LENGTH_SHORT
+                    ).show()
+
+                } else {
+
+                    // 일반 사용자 계정인 경우
+                    checkUserProfile(userId)
+                }
+            }
+
+            .addOnFailureListener { e ->
+
+                if (auth.currentUser?.uid != userId) {
+                    return@addOnFailureListener
+                }
+
+                Toast.makeText(
+                    this,
+                    "계정 정보를 확인할 수 없습니다: ${e.localizedMessage}",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+    }
+
     // 홈 화면으로 이동
     private fun moveToHome() {
 
@@ -403,8 +451,9 @@ class LoginActivity : AppCompatActivity() {
             this,
             HomeActivity::class.java
         ).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
-                    Intent.FLAG_ACTIVITY_CLEAR_TASK
+            flags =
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_CLEAR_TASK
         }
 
         startActivity(intent)

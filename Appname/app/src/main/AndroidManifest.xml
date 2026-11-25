@@ -122,6 +122,35 @@
             android:name=".ConsultationDetailActivity"
             android:exported="false" />
 
+        <activity
+            android:name=".GuardianLoginActivity"
+            android:windowSoftInputMode="adjustResize"
+            android:exported="false" />
+
+        <activity
+            android:name=".GuardianSignupActivity"
+            android:windowSoftInputMode="adjustResize"
+            android:exported="false" />
+
+
+        <activity
+            android:name=".GuardianEmailVerificationActivity"
+            android:exported="true"
+            android:launchMode="singleTop">
+
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data
+                    android:scheme="https"
+                    android:host="associated-account.web.app"
+                    android:path="/return" />
+            </intent-filter>
+
+        </activity>
+
         <!-- 복약 알림 수신 -->
         <receiver
             android:name=".AlarmReceiver"
