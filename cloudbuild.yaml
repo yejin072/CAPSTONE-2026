@@ -1,15 +1,25 @@
 options:
   logging: CLOUD_LOGGING_ONLY
-  
+
 steps:
-  # 1. 이전에 빌드한 이미지 가져오기
+  # 1. Cloud Storage에서 압축형 DUR DB 가져오기
+  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
+    entrypoint: 'bash'
+    args:
+      - '-c'
+      - |
+        set -euo pipefail
+        gcloud storage cp gs://capstone-2026-dur-data-1/dur_compact.db Server/ocr/dur_compact.db
+        test -s Server/ocr/dur_compact.db
+
+  # 2. 이전에 빌드한 이미지 가져오기
   - name: 'gcr.io/cloud-builders/docker'
     entrypoint: 'bash'
     args:
       - '-c'
       - 'docker pull asia-southeast1-docker.pkg.dev/project-885db365-0490-41bc-8e2/cloud-run-source-deploy/capstone-2026/capstone-2026:latest || exit 0'
 
-  # 2. 이전 이미지의 레이어 캐시를 이용해 빌드
+  # 3. 이전 이미지의 레이어 캐시를 이용해 빌드
   - name: 'gcr.io/cloud-builders/docker'
     args:
       - 'build'
@@ -22,19 +32,19 @@ steps:
       - 'Server/Dockerfile'
       - 'Server'
 
-  # 3. 커밋 버전 이미지 Push
+  # 4. 커밋 버전 이미지 Push
   - name: 'gcr.io/cloud-builders/docker'
     args:
       - 'push'
       - 'asia-southeast1-docker.pkg.dev/project-885db365-0490-41bc-8e2/cloud-run-source-deploy/capstone-2026/capstone-2026:$COMMIT_SHA'
 
-  # 4. 최신 이미지 캐시용 태그 Push
+  # 5. 최신 이미지 캐시용 태그 Push
   - name: 'gcr.io/cloud-builders/docker'
     args:
       - 'push'
       - 'asia-southeast1-docker.pkg.dev/project-885db365-0490-41bc-8e2/cloud-run-source-deploy/capstone-2026/capstone-2026:latest'
 
-  # 5. Cloud Run 배포
+  # 6. Cloud Run 배포
   - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
     entrypoint: 'gcloud'
     args:

@@ -6,6 +6,7 @@ import requests
 import json
 from datetime import date
 from pathlib import Path
+from ocr.dur_api import register_dur_routes
 
 os.environ.setdefault("DISABLE_MODEL_SOURCE_CHECK", "True")
 
@@ -15,6 +16,7 @@ from werkzeug.utils import secure_filename
 from ocr.postprocessing import MedicinePostProcessor
 
 app = Flask(__name__)
+register_dur_routes(app)
 app.json.ensure_ascii = False
 
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
