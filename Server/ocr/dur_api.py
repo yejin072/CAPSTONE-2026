@@ -1,22 +1,76 @@
-"""HTTP endpoint for exact, date-overlap-based DUR rule lookup.
+"""Authenticated endpoint for DUR, e약은요, and grounded AI explanation.
 
-This endpoint returns the official DUR lookup result only. It does not use a
-patient profile or generate an AI explanation; those belong in later,
-separate processing built on verified source data.
+The endpoint retrieves official sources and optionally summarizes them. It
+does not fetch or persist a user's medicine records or health profile.
 """
 from __future__ import annotations
 
+import os
 from typing import Callable
 
-from flask import Flask, jsonify, request
+from flask import Flask, g, jsonify, request
 
 from .dur_checker import DurChecker
 from .dur_repository import DurDatabaseError, DurRepository
+from .easy_drug_info import EasyDrugInfoClient
+from .dur_explainer import DurExplainer
 
 
 MAX_NEW_MEDICINES = 50
 MAX_CURRENT_MEDICINES = 500
 MAX_REQUEST_BYTES = 1_048_576
+
+
+class InvalidFirebaseToken(Exception):
+    """Raised when the supplied Firebase ID token is invalid or expired."""
+
+
+def _get_firebase_app():
+    """Initialize Firebase Admin with Cloud Run Application Default Credentials."""
+    import firebase_admin
+
+    try:
+        return firebase_admin.get_app()
+    except ValueError:
+        pass
+
+    project_id = (
+        os.getenv("FIREBASE_PROJECT_ID")
+        or os.getenv("GOOGLE_CLOUD_PROJECT")
+        or os.getenv("GCLOUD_PROJECT")
+    )
+
+    if not project_id:
+        import google.auth
+
+        _, project_id = google.auth.default()
+
+    if not project_id:
+        raise RuntimeError(
+            "Firebase project ID를 확인할 수 없습니다. FIREBASE_PROJECT_ID를 설정해 주세요."
+        )
+
+    # Cloud Run's attached service account is used through ADC.
+    # No service-account key file is stored in the source repository.
+    return firebase_admin.initialize_app(options={"projectId": project_id})
+
+
+def _verify_firebase_token(token: str) -> dict:
+    """Verify the Firebase ID token signature, issuer, audience, and expiry."""
+    from firebase_admin import auth
+
+    firebase_app = _get_firebase_app()
+
+    try:
+        decoded_token = auth.verify_id_token(token, app=firebase_app)
+    except auth.InvalidIdTokenError as error:
+        raise InvalidFirebaseToken("Firebase ID token이 유효하지 않습니다.") from error
+
+    uid = decoded_token.get("uid")
+    if not isinstance(uid, str) or not uid:
+        raise InvalidFirebaseToken("Firebase ID token에 UID가 없습니다.")
+
+    return decoded_token
 
 
 def _default_checker_factory() -> DurChecker:
@@ -26,16 +80,55 @@ def _default_checker_factory() -> DurChecker:
 def register_dur_routes(
     app: Flask,
     checker_factory: Callable[[], DurChecker] | None = None,
+    token_verifier: Callable[[str], dict] | None = None,
+    easy_drug_client_factory: Callable[[], EasyDrugInfoClient] | None = None,
+    explainer_factory: Callable[[], DurExplainer] | None = None,
 ) -> None:
-    """Register DUR routes on the existing Flask app.
+    """Register the authenticated DUR route and its evidence/explanation steps.
 
-    checker_factory is injectable so the HTTP contract can be tested without
-    loading the large SQLite database.
+    Factories are injectable so the HTTP contract can be tested without
+    Firebase credentials, public API keys, Mindlogic calls, or the large DB.
     """
     make_checker = checker_factory or _default_checker_factory
+    verify_token = token_verifier or _verify_firebase_token
+    make_easy_drug_client = easy_drug_client_factory or EasyDrugInfoClient
+    make_explainer = explainer_factory or DurExplainer
 
     @app.route("/dur-check", methods=["POST"])
     def dur_check():
+        authorization = request.headers.get("Authorization", "")
+        scheme, separator, token = authorization.partition(" ")
+
+        if (
+            scheme.lower() != "bearer"
+            or not separator
+            or not token
+            or token != token.strip()
+        ):
+            return jsonify({
+                "error": "로그인이 필요합니다. Firebase ID 토큰을 전달해 주세요."
+            }), 401
+
+        try:
+            claims = verify_token(token)
+        except InvalidFirebaseToken:
+            return jsonify({
+                "error": "로그인 인증이 만료되었거나 유효하지 않습니다. 다시 로그인해 주세요."
+            }), 401
+        except Exception:
+            app.logger.exception("Firebase ID token verification is unavailable")
+            return jsonify({
+                "error": "로그인 인증 서버를 확인할 수 없습니다. 잠시 후 다시 시도해 주세요."
+            }), 503
+
+        uid = claims.get("uid") if isinstance(claims, dict) else None
+        if not isinstance(uid, str) or not uid:
+            return jsonify({"error": "로그인 사용자 정보를 확인할 수 없습니다."}), 401
+
+        # Keep the verified identity available for future user-scoped server work.
+        # The UID is not accepted from the request body.
+        g.firebase_uid = uid
+
         if request.content_length is not None and request.content_length > MAX_REQUEST_BYTES:
             return jsonify({
                 "error": "요청 데이터가 너무 큽니다.",
@@ -107,9 +200,49 @@ def register_dur_routes(
                 "error": "DUR 조회 중 서버 오류가 발생했습니다."
             }), 500
 
+        # e약은요 is supplementary public medicine information. Its API key or
+        # availability must not prevent the official DUR result from being returned.
+        # e약은요 is used to explain the newly prescribed medicines.
+        # Existing medicines are used only in exact DUR pair checks; fetching
+        # their general drug leaflets is unnecessary for this comparison.
+        try:
+            easy_drug_result = make_easy_drug_client().lookup_medicines(
+                new_medicines
+            )
+        except Exception:
+            app.logger.exception("e약은요 lookup failed")
+            easy_drug_result = {
+                "data_source": "MFDS_EASY_DRUG",
+                "source_name": "식품의약품안전처 e약은요",
+                "status": "unavailable",
+                "summary": {
+                    "requested_count": 0,
+                    "found_count": 0,
+                    "not_found_count": 0,
+                    "unavailable_count": 0,
+                },
+                "results": [],
+                "notice": "e약은요 조회를 완료하지 못했습니다. DUR 조회 결과와 별도로 확인해 주세요.",
+            }
+
+        try:
+            ai_explanation = make_explainer().explain(
+                result,
+                easy_drug_result,
+            )
+        except Exception:
+            app.logger.exception("DUR explanation generation failed")
+            ai_explanation = {
+                "status": "unavailable",
+                "text": "",
+                "message": "AI 설명을 생성하지 못했습니다. 공식 조회 결과를 별도로 확인해 주세요.",
+            }
+
         return jsonify({
             "api_version": 1,
             "result_type": "official_dur_lookup",
             "data_source": "MFDS_DUR",
             "dur_result": result,
+            "easy_drug_info": easy_drug_result,
+            "ai_explanation": ai_explanation,
         }), 200
