@@ -1,6 +1,10 @@
 package com.example.myapplication
 
+import android.content.Intent
+import android.graphics.Rect
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.text.InputType
 import android.util.Patterns
 import android.widget.Button
@@ -9,15 +13,16 @@ import android.widget.ImageButton
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.firestore.FieldValue
-import com.google.firebase.firestore.FirebaseFirestore
-import android.graphics.Rect
-import android.view.View
-import android.content.Intent
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
-import com.google.firebase.auth.ActionCodeSettings
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.Executors
 
 class GuardianSignupActivity : AppCompatActivity() {
 
@@ -39,24 +44,33 @@ class GuardianSignupActivity : AppCompatActivity() {
     private var isPasswordVisible = false
     private var isPasswordConfirmVisible = false
 
+    // Render 이메일 서버 주소
+    private val mailerUrl =
+        "https://capstone-2026-zdix.onrender.com/send-verification"
+
+    // 네트워크 요청용 실행기
+    private val networkExecutor = Executors.newSingleThreadExecutor()
+
+    // 메인 스레드 Handler
+    private val mainHandler = Handler(Looper.getMainLooper())
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_guardian_signup)
 
         // 키보드가 올라오면 입력창이 가려지지 않도록 처리
-        val signupScrollView = findViewById<android.widget.ScrollView>(
-            R.id.signupScrollView
-        )
+        val signupScrollView =
+            findViewById<android.widget.ScrollView>(R.id.signupScrollView)
 
         val originalBottomPadding = signupScrollView.paddingBottom
 
         ViewCompat.setOnApplyWindowInsetsListener(signupScrollView) { view, insets ->
-
-            val imeBottom = if (insets.isVisible(WindowInsetsCompat.Type.ime())) {
-                insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
-            } else {
-                0
-            }
+            val imeBottom =
+                if (insets.isVisible(WindowInsetsCompat.Type.ime())) {
+                    insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+                } else {
+                    0
+                }
 
             view.setPadding(
                 view.paddingLeft,
@@ -152,7 +166,6 @@ class GuardianSignupActivity : AppCompatActivity() {
 
         val cursorPosition = editText.selectionStart
         val currentTypeface = editText.typeface
-
         val newVisibility = !isVisible
 
         if (newVisibility) {
@@ -194,7 +207,6 @@ class GuardianSignupActivity : AppCompatActivity() {
 
         return newVisibility
     }
-
 
     // 보호자 회원가입
     private fun registerGuardian() {
@@ -254,14 +266,16 @@ class GuardianSignupActivity : AppCompatActivity() {
 
         // 5. 비밀번호 확인 입력 여부 확인
         if (passwordConfirm.isEmpty()) {
-            etGuardianPasswordConfirm.error = "비밀번호를 한 번 더 입력해 주세요."
+            etGuardianPasswordConfirm.error =
+                "비밀번호를 한 번 더 입력해 주세요."
             etGuardianPasswordConfirm.requestFocus()
             return
         }
 
         // 6. 비밀번호 일치 여부 확인
         if (password != passwordConfirm) {
-            etGuardianPasswordConfirm.error = "비밀번호가 일치하지 않습니다."
+            etGuardianPasswordConfirm.error =
+                "비밀번호가 일치하지 않습니다."
             etGuardianPasswordConfirm.requestFocus()
             return
         }
@@ -277,8 +291,7 @@ class GuardianSignupActivity : AppCompatActivity() {
                 val user = result.user
 
                 if (user == null) {
-                    btnGuardianRegister.isEnabled = true
-                    btnGuardianRegister.text = "회원가입"
+                    resetRegisterButton()
                     showToast("계정 생성에 실패했습니다.")
                     return@addOnSuccessListener
                 }
@@ -286,77 +299,189 @@ class GuardianSignupActivity : AppCompatActivity() {
                 // 이메일 인증 언어 설정
                 auth.setLanguageCode("ko")
 
-                // 이메일 인증 후 앱으로 돌아가기 위한 설정
-                val actionCodeSettings = ActionCodeSettings.newBuilder()
-                    .setUrl("https://associated-account.web.app/return")
-                    .setAndroidPackageName(
-                        "com.example.myapplication",
-                        false,
-                        null
-                    )
-                    .setHandleCodeInApp(false)
-                    .build()
+                // Firebase ID 토큰 발급
+                user.getIdToken(true)
+                    .addOnSuccessListener { tokenResult ->
 
-                // 이메일 인증 메일 발송
-                user.sendEmailVerification(actionCodeSettings)
-                    .addOnSuccessListener {
-                        // 인증 메일 발송 성공 후 보호자 정보 저장
-                        saveGuardianInfo(
-                            uid = user.uid,
-                            name = name,
-                            guardianId = guardianId,
-                            email = email
-                        )
+                        val idToken = tokenResult.token
+
+                        if (idToken.isNullOrEmpty()) {
+                            handleEmailSendFailure(
+                                user,
+                                "Firebase 인증 토큰을 가져오지 못했습니다."
+                            )
+                            return@addOnSuccessListener
+                        }
+
+                        // Render 서버에 HTML 이메일 발송 요청
+                        sendVerificationEmailToServer(idToken) { success, message ->
+
+                            if (success) {
+
+                                // 이메일 발송 성공 후 보호자 정보 저장
+                                saveGuardianInfo(
+                                    uid = user.uid,
+                                    name = name,
+                                    guardianId = guardianId,
+                                    email = email
+                                )
+
+                            } else {
+                                handleEmailSendFailure(user, message)
+                            }
+                        }
                     }
-                    .addOnFailureListener { e ->
+                    .addOnFailureListener { exception ->
+
                         android.util.Log.e(
                             "GuardianSignup",
-                            "인증 메일 발송 실패",
-                            e
+                            "Firebase ID 토큰 발급 실패",
+                            exception
                         )
 
-                        // 인증 메일 발송 실패 시 생성된 계정 삭제
-                        user.delete().addOnCompleteListener {
-                            auth.signOut()
-
-                            btnGuardianRegister.isEnabled = true
-                            btnGuardianRegister.text = "회원가입"
-
-                            showToast(
-                                "인증 메일 발송에 실패했습니다: ${e.localizedMessage}"
-                            )
-                        }
+                        handleEmailSendFailure(
+                            user,
+                            "인증 정보를 가져오지 못했습니다."
+                        )
                     }
-            }.addOnFailureListener { exception ->
+            }
+            .addOnFailureListener { exception ->
 
-                    btnGuardianRegister.isEnabled = true
-                    btnGuardianRegister.text = "회원가입"
+                resetRegisterButton()
 
-                    val message = when {
-                        exception.message?.contains(
-                            "email address is already in use",
-                            ignoreCase = true
-                        ) == true -> {
-                            "이미 사용 중인 이메일입니다."
-                        }
-
-                        exception.message?.contains(
-                            "badly formatted",
-                            ignoreCase = true
-                        ) == true -> {
-                            "이메일 형식이 올바르지 않습니다."
-                        }
-
-                        else -> {
-                            "회원가입에 실패했습니다. 입력 정보를 확인해 주세요."
-                        }
+                val message = when {
+                    exception.message?.contains(
+                        "email address is already in use",
+                        ignoreCase = true
+                    ) == true -> {
+                        "이미 사용 중인 이메일입니다."
                     }
 
-                    showToast(message)
+                    exception.message?.contains(
+                        "badly formatted",
+                        ignoreCase = true
+                    ) == true -> {
+                        "이메일 형식이 올바르지 않습니다."
+                    }
+
+                    else -> {
+                        "회원가입에 실패했습니다. 입력 정보를 확인해 주세요."
+                    }
                 }
 
+                showToast(message)
+            }
     }
 
+    // Render 서버에 이메일 인증 요청
+    private fun sendVerificationEmailToServer(
+        idToken: String,
+        callback: (Boolean, String) -> Unit
+    ) {
+
+        networkExecutor.execute {
+
+            var connection: HttpURLConnection? = null
+
+            try {
+                connection =
+                    URL(mailerUrl).openConnection() as HttpURLConnection
+
+                connection.requestMethod = "POST"
+                connection.connectTimeout = 30000
+                connection.readTimeout = 120000
+                connection.doOutput = true
+
+                connection.setRequestProperty(
+                    "Content-Type",
+                    "application/json; charset=UTF-8"
+                )
+
+                connection.setRequestProperty(
+                    "Authorization",
+                    "Bearer $idToken"
+                )
+
+                // Render 서버는 요청 본문이 없어도 되지만
+                // JSON 형식으로 빈 객체를 전달
+                connection.outputStream.use { output ->
+                    output.write(
+                        JSONObject().toString().toByteArray(Charsets.UTF_8)
+                    )
+                }
+
+                val responseCode = connection.responseCode
+
+                val responseText = (
+                        if (responseCode in 200..299) {
+                            connection.inputStream
+                        } else {
+                            connection.errorStream
+                        }
+                        )?.bufferedReader()?.use {
+                        it.readText()
+                    }.orEmpty()
+
+                val responseJson = JSONObject(responseText)
+
+                val success =
+                    responseCode in 200..299 &&
+                            responseJson.optBoolean("success", false)
+
+                val message = responseJson.optString(
+                    "message",
+                    "이메일 발송에 실패했습니다."
+                )
+
+                mainHandler.post {
+                    callback(success, message)
+                }
+
+            } catch (e: Exception) {
+
+                android.util.Log.e(
+                    "GuardianSignup",
+                    "Render 이메일 서버 요청 실패",
+                    e
+                )
+
+                mainHandler.post {
+                    callback(
+                        false,
+                        "이메일 서버에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요."
+                    )
+                }
+
+            } finally {
+                connection?.disconnect()
+            }
+        }
+    }
+
+    // 이메일 발송 실패 시 생성된 Firebase 계정 정리
+    private fun handleEmailSendFailure(
+        user: FirebaseUser,
+        message: String
+    ) {
+
+        android.util.Log.e(
+            "GuardianSignup",
+            "이메일 발송 실패: $message"
+        )
+
+        user.delete().addOnCompleteListener {
+            auth.signOut()
+
+            resetRegisterButton()
+            showToast(message)
+        }
+    }
+
+    // 회원가입 버튼 원래 상태로 복구
+    private fun resetRegisterButton() {
+        btnGuardianRegister.isEnabled = true
+        btnGuardianRegister.text = "회원가입"
+    }
 
     // Firestore에 보호자 정보 저장
     private fun saveGuardianInfo(
@@ -369,6 +494,10 @@ class GuardianSignupActivity : AppCompatActivity() {
         val guardianRef = db.collection("guardians").document(uid)
         val guardianIdRef = db.collection("guardianIds").document(guardianId)
 
+        // 검색 결과에 표시할 공개 프로필 문서
+        val guardianProfileRef =
+            db.collection("guardianProfiles").document(uid)
+
         db.runTransaction { transaction ->
 
             val existingId = transaction.get(guardianIdRef)
@@ -377,6 +506,7 @@ class GuardianSignupActivity : AppCompatActivity() {
                 throw IllegalStateException("DUPLICATE_GUARDIAN_ID")
             }
 
+            // 기존 보호자 계정 정보
             val guardianData = hashMapOf(
                 "uid" to uid,
                 "name" to name,
@@ -386,13 +516,23 @@ class GuardianSignupActivity : AppCompatActivity() {
                 "createdAt" to FieldValue.serverTimestamp()
             )
 
+            // 보호자 아이디 검색용 정보
             val guardianIdData = hashMapOf(
                 "uid" to uid,
                 "guardianId" to guardianId
             )
 
+            // 환자가 검색할 때 사용하는 공개 프로필
+            // 이메일 등 개인 정보는 저장하지 않음
+            val guardianProfileData = hashMapOf(
+                "uid" to uid,
+                "guardianId" to guardianId,
+                "name" to name
+            )
+
             transaction.set(guardianRef, guardianData)
             transaction.set(guardianIdRef, guardianIdData)
+            transaction.set(guardianProfileRef, guardianProfileData)
 
             null
 
@@ -421,8 +561,7 @@ class GuardianSignupActivity : AppCompatActivity() {
 
                     auth.signOut()
 
-                    btnGuardianRegister.isEnabled = true
-                    btnGuardianRegister.text = "회원가입"
+                    resetRegisterButton()
 
                     val message =
                         if (exception.message?.contains(
@@ -439,8 +578,7 @@ class GuardianSignupActivity : AppCompatActivity() {
 
                 auth.signOut()
 
-                btnGuardianRegister.isEnabled = true
-                btnGuardianRegister.text = "회원가입"
+                resetRegisterButton()
 
                 showToast("회원정보 저장에 실패했습니다. 다시 시도해 주세요.")
             }
@@ -448,6 +586,13 @@ class GuardianSignupActivity : AppCompatActivity() {
     }
 
     private fun showToast(message: String) {
-        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+
+        // 화면 종료 시 네트워크 실행기 정리
+        networkExecutor.shutdown()
     }
 }

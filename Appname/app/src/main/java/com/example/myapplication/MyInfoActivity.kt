@@ -69,11 +69,9 @@ class MyInfoActivity : AppCompatActivity() {
 
         // 보호자 추가하기
         findViewById<LinearLayout>(R.id.btnGuardianAdd).setOnClickListener {
-            Toast.makeText(
-                this,
-                "보호자 연결 기능을 준비 중입니다.",
-                Toast.LENGTH_SHORT
-            ).show()
+            startActivity(
+                Intent(this, GuardianSearchActivity::class.java)
+            )
         }
 
         // 하단 홈 탭

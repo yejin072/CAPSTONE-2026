@@ -6,6 +6,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.text.InputType
+import android.util.Log
 import android.util.TypedValue
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -13,11 +14,11 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
-import androidx.lifecycle.lifecycleScope
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialException
+import androidx.lifecycle.lifecycleScope
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.auth.FirebaseAuth
@@ -33,6 +34,7 @@ class LoginActivity : AppCompatActivity() {
     private lateinit var credentialManager: CredentialManager
     private lateinit var db: FirebaseFirestore
 
+    private var isCheckingAccount = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -40,8 +42,6 @@ class LoginActivity : AppCompatActivity() {
 
         auth = FirebaseAuth.getInstance()
         db = FirebaseFirestore.getInstance()
-
-        // 로그인 버튼 초기화
         credentialManager = CredentialManager.create(this)
 
         val googleButton =
@@ -57,11 +57,48 @@ class LoginActivity : AppCompatActivity() {
 
         // 보호자 로그인 화면으로 이동
         guardianButton.setOnClickListener {
-            val intent = Intent(
-                this,
-                GuardianLoginActivity::class.java
+            startActivity(
+                Intent(this, GuardianLoginActivity::class.java)
             )
-            startActivity(intent)
+        }
+
+        // 기존 로그인 상태 확인
+        checkSavedLogin()
+    }
+
+    // 앱 실행 시 기존 로그인 계정 확인
+    private fun checkSavedLogin() {
+
+        val currentUser = auth.currentUser ?: return
+
+        if (isCheckingAccount) return
+
+        isCheckingAccount = true
+
+        currentUser.reload().addOnCompleteListener { task ->
+
+            if (isFinishing || isDestroyed) return@addOnCompleteListener
+
+            if (!task.isSuccessful) {
+                isCheckingAccount = false
+                auth.signOut()
+                Log.e(
+                    "LoginActivity",
+                    "저장된 로그인 정보 확인 실패",
+                    task.exception
+                )
+                return@addOnCompleteListener
+            }
+
+            val refreshedUser = auth.currentUser
+
+            if (refreshedUser == null) {
+                isCheckingAccount = false
+                return@addOnCompleteListener
+            }
+
+            // 현재 로그인 계정이 환자인지 보호자인지 확인
+            checkCurrentAccount(refreshedUser.uid)
         }
     }
 
@@ -105,7 +142,7 @@ class LoginActivity : AppCompatActivity() {
 
             } catch (e: GetCredentialException) {
 
-                android.util.Log.e(
+                Log.e(
                     "LoginActivity",
                     "Google 로그인 실패",
                     e
@@ -119,7 +156,7 @@ class LoginActivity : AppCompatActivity() {
 
             } catch (e: Exception) {
 
-                android.util.Log.e(
+                Log.e(
                     "LoginActivity",
                     "로그인 중 오류 발생",
                     e
@@ -164,15 +201,111 @@ class LoginActivity : AppCompatActivity() {
                         Toast.LENGTH_SHORT
                     ).show()
 
-                    checkUserProfile(currentUser.uid)
+                    // Google 로그인 계정도 역할을 먼저 확인
+                    checkCurrentAccount(currentUser.uid)
 
                 } else {
+
                     Toast.makeText(
                         this,
                         "로그인에 실패했습니다: ${task.exception?.localizedMessage}",
                         Toast.LENGTH_LONG
                     ).show()
                 }
+            }
+    }
+
+    // 현재 로그인 계정이 보호자인지 환자인지 확인
+    private fun checkCurrentAccount(userId: String) {
+
+        if (auth.currentUser?.uid != userId) {
+            isCheckingAccount = false
+            return
+        }
+
+        db.collection("guardians")
+            .document(userId)
+            .get()
+            .addOnSuccessListener { document ->
+
+                if (isFinishing || isDestroyed) return@addOnSuccessListener
+
+                if (auth.currentUser?.uid != userId) {
+                    isCheckingAccount = false
+                    return@addOnSuccessListener
+                }
+
+                if (document.exists()) {
+
+                    val role = document.getString("role")
+
+                    // 보호자 계정인 경우
+                    if (role == "guardian") {
+
+                        val currentUser = auth.currentUser
+
+                        if (currentUser == null) {
+                            isCheckingAccount = false
+                            return@addOnSuccessListener
+                        }
+
+                        // 이메일 인증 여부 확인
+                        if (!currentUser.isEmailVerified) {
+
+                            auth.signOut()
+                            isCheckingAccount = false
+
+                            Toast.makeText(
+                                this,
+                                "보호자 이메일 인증 후 로그인해 주세요.",
+                                Toast.LENGTH_LONG
+                            ).show()
+
+                            return@addOnSuccessListener
+                        }
+
+                        isCheckingAccount = false
+                        moveToGuardianHome()
+
+                    } else {
+
+                        // 보호자 문서가 있지만 역할이 잘못된 경우
+                        auth.signOut()
+                        isCheckingAccount = false
+
+                        Toast.makeText(
+                            this,
+                            "계정 정보를 확인할 수 없습니다.",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+
+                } else {
+
+                    // guardians 문서가 없으면 일반 환자 계정으로 확인
+                    checkUserProfile(userId)
+                }
+            }
+            .addOnFailureListener { e ->
+
+                if (auth.currentUser?.uid != userId) {
+                    isCheckingAccount = false
+                    return@addOnFailureListener
+                }
+
+                isCheckingAccount = false
+
+                Log.e(
+                    "LoginActivity",
+                    "계정 유형 확인 실패",
+                    e
+                )
+
+                Toast.makeText(
+                    this,
+                    "계정 정보를 확인할 수 없습니다. 네트워크를 확인해 주세요.",
+                    Toast.LENGTH_LONG
+                ).show()
             }
     }
 
@@ -185,10 +318,13 @@ class LoginActivity : AppCompatActivity() {
             .addOnSuccessListener { document ->
 
                 if (auth.currentUser?.uid != userId) {
+                    isCheckingAccount = false
                     return@addOnSuccessListener
                 }
 
                 val birthYear = document.getLong("birthYear")
+
+                isCheckingAccount = false
 
                 if (birthYear != null) {
                     moveToHome()
@@ -199,15 +335,40 @@ class LoginActivity : AppCompatActivity() {
             .addOnFailureListener { e ->
 
                 if (auth.currentUser?.uid != userId) {
+                    isCheckingAccount = false
                     return@addOnFailureListener
                 }
+
+                isCheckingAccount = false
 
                 Toast.makeText(
                     this,
                     "사용자 정보를 확인할 수 없습니다: ${e.localizedMessage}",
                     Toast.LENGTH_LONG
                 ).show()
+
+                Log.e(
+                    "LoginActivity",
+                    "사용자 정보 조회 실패",
+                    e
+                )
             }
+    }
+
+    // 보호자 홈 화면으로 이동
+    private fun moveToGuardianHome() {
+
+        val intent = Intent(
+            this,
+            GuardianHomeActivity::class.java
+        )
+
+        intent.flags =
+            Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_CLEAR_TASK
+
+        startActivity(intent)
+        finish()
     }
 
     // dp 변환 함수
@@ -404,47 +565,7 @@ class LoginActivity : AppCompatActivity() {
             }
     }
 
-    // 현재 로그인 계정이 사용자 계정인지 보호자 계정인지 확인
-    private fun checkCurrentAccount(userId: String) {
-
-        db.collection("guardians")
-            .document(userId)
-            .get()
-            .addOnSuccessListener { document ->
-
-                if (document.exists()) {
-
-                    // 보호자 계정인 경우
-                    auth.signOut()
-
-                    Toast.makeText(
-                        this,
-                        "보호자 로그인 화면에서 로그인해 주세요.",
-                        Toast.LENGTH_SHORT
-                    ).show()
-
-                } else {
-
-                    // 일반 사용자 계정인 경우
-                    checkUserProfile(userId)
-                }
-            }
-
-            .addOnFailureListener { e ->
-
-                if (auth.currentUser?.uid != userId) {
-                    return@addOnFailureListener
-                }
-
-                Toast.makeText(
-                    this,
-                    "계정 정보를 확인할 수 없습니다: ${e.localizedMessage}",
-                    Toast.LENGTH_LONG
-                ).show()
-            }
-    }
-
-    // 홈 화면으로 이동
+    // 환자 홈 화면으로 이동
     private fun moveToHome() {
 
         val intent = Intent(

@@ -132,6 +132,13 @@
             android:windowSoftInputMode="adjustResize"
             android:exported="false" />
 
+        <activity
+            android:name=".GuardianHomeActivity"
+            android:exported="true" />
+
+        <activity
+            android:name=".GuardianSearchActivity"
+            android:exported="true" />
 
         <activity
             android:name=".GuardianEmailVerificationActivity"

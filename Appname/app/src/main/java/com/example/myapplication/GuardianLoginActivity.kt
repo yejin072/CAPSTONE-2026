@@ -15,6 +15,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 import android.graphics.Rect
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.activity.OnBackPressedCallback
 
 class GuardianLoginActivity : AppCompatActivity() {
 
@@ -116,10 +117,18 @@ class GuardianLoginActivity : AppCompatActivity() {
             startActivity(intent)
         }
 
-        // 이전 화면으로 이동
         btnBackToLogin.setOnClickListener {
-            finish()
+            navigateToPatientLogin()
         }
+
+        onBackPressedDispatcher.addCallback(
+            this,
+            object : OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() {
+                    navigateToPatientLogin()
+                }
+            }
+        )
     }
 
     // 비밀번호 표시 / 숨기기
@@ -283,6 +292,7 @@ class GuardianLoginActivity : AppCompatActivity() {
         }
     }
 
+
     // Firestore 보호자 계정 및 아이디 확인
     private fun checkGuardianAccount(
         guardianUid: String,
@@ -314,8 +324,16 @@ class GuardianLoginActivity : AppCompatActivity() {
                         Toast.LENGTH_SHORT
                     ).show()
 
-                    // 보호자 메인 화면은 다음 단계에서 연결
-                    resetLoginButton()
+                    val intent = Intent(
+                        this,
+                        GuardianHomeActivity::class.java
+                    ).apply {
+                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                                Intent.FLAG_ACTIVITY_CLEAR_TASK
+                    }
+
+                    startActivity(intent)
+                    finish()
 
                 } else {
 
@@ -337,7 +355,6 @@ class GuardianLoginActivity : AppCompatActivity() {
                     return@addOnFailureListener
                 }
 
-                // 네트워크 오류 등으로 조회에 실패한 경우
                 resetLoginButton()
 
                 Toast.makeText(
@@ -358,6 +375,16 @@ class GuardianLoginActivity : AppCompatActivity() {
     private fun resetLoginButton() {
         btnGuardianLogin.isEnabled = true
         btnGuardianLogin.text = "로그인"
+    }
+
+    private fun navigateToPatientLogin() {
+        val intent = Intent(this, LoginActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+
+        startActivity(intent)
+        finish()
     }
 
     // 로그인 오류 처리

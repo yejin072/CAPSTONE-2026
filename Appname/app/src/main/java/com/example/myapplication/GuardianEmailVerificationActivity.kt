@@ -6,8 +6,11 @@ import android.widget.Button
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
-import com.google.firebase.auth.ActionCodeSettings
 import com.google.firebase.auth.FirebaseAuth
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.Executors
 
 class GuardianEmailVerificationActivity : AppCompatActivity() {
 
@@ -16,6 +19,13 @@ class GuardianEmailVerificationActivity : AppCompatActivity() {
     private lateinit var tvGuardianEmail: TextView
     private lateinit var btnCheckVerification: Button
     private lateinit var btnResendVerification: Button
+
+    // Render 서버 이메일 발송 주소
+    private val mailerUrl =
+        "https://capstone-2026-zdix.onrender.com/send-verification"
+
+    // 네트워크 작업용 스레드
+    private val executor = Executors.newSingleThreadExecutor()
 
     // 인증 완료 후 앱으로 돌아왔는지 확인
     private var shouldCheckOnResume = false
@@ -30,7 +40,7 @@ class GuardianEmailVerificationActivity : AppCompatActivity() {
 
         auth = FirebaseAuth.getInstance()
 
-        // 한국어 이메일 템플릿 사용
+        // 한국어 이메일 설정
         auth.setLanguageCode("ko")
 
         tvGuardianEmail = findViewById(R.id.tvGuardianEmail)
@@ -44,7 +54,7 @@ class GuardianEmailVerificationActivity : AppCompatActivity() {
 
         tvGuardianEmail.text = email
 
-        // 처음 실행된 경우에도 /return 링크로 진입했다면 자동 확인
+        // /return 링크로 진입했다면 자동 확인
         shouldCheckOnResume = intent.data?.path == "/return"
 
         // 이메일 인증 여부 수동 확인
@@ -77,19 +87,6 @@ class GuardianEmailVerificationActivity : AppCompatActivity() {
         if (intent.data?.path == "/return") {
             shouldCheckOnResume = true
         }
-    }
-
-    // 이메일 인증 설정 생성
-    private fun createActionCodeSettings(): ActionCodeSettings {
-        return ActionCodeSettings.newBuilder()
-            .setUrl("https://associated-account.web.app/return")
-            .setAndroidPackageName(
-                "com.example.myapplication",
-                false,
-                null
-            )
-            .setHandleCodeInApp(false)
-            .build()
     }
 
     // 이메일 인증 여부 확인
@@ -178,7 +175,7 @@ class GuardianEmailVerificationActivity : AppCompatActivity() {
         }
     }
 
-    // 인증 메일 다시 보내기
+    // CareMate 인증 메일 다시 보내기
     private fun resendVerificationEmail() {
 
         val user = auth.currentUser
@@ -193,34 +190,154 @@ class GuardianEmailVerificationActivity : AppCompatActivity() {
             return
         }
 
+        if (!btnResendVerification.isEnabled) {
+            return
+        }
+
         btnResendVerification.isEnabled = false
 
-        // 한국어 인증 메일 발송
+        // 한국어 설정
         auth.setLanguageCode("ko")
 
-        // 최초 발송과 동일한 인증 페이지 및 앱 복귀 설정
-        val actionCodeSettings = createActionCodeSettings()
+        // Firebase ID 토큰 가져오기
+        user.getIdToken(true)
+            .addOnCompleteListener { tokenTask ->
 
-        user.sendEmailVerification(actionCodeSettings)
-            .addOnSuccessListener {
+                if (!tokenTask.isSuccessful) {
+                    btnResendVerification.isEnabled = true
 
-                Toast.makeText(
-                    this,
-                    "인증 메일을 다시 보냈습니다. 받은 편지함을 확인해 주세요.",
-                    Toast.LENGTH_LONG
-                ).show()
+                    Toast.makeText(
+                        this,
+                        "계정 인증 정보를 가져오지 못했습니다. 다시 시도해 주세요.",
+                        Toast.LENGTH_LONG
+                    ).show()
 
-                btnResendVerification.isEnabled = true
+                    return@addOnCompleteListener
+                }
+
+                val idToken = tokenTask.result?.token
+
+                if (idToken.isNullOrEmpty()) {
+                    btnResendVerification.isEnabled = true
+
+                    Toast.makeText(
+                        this,
+                        "인증 정보를 확인할 수 없습니다.",
+                        Toast.LENGTH_LONG
+                    ).show()
+
+                    return@addOnCompleteListener
+                }
+
+                // 네트워크 요청은 백그라운드 스레드에서 실행
+                executor.execute {
+
+                    var connection: HttpURLConnection? = null
+
+                    try {
+                        connection =
+                            URL(mailerUrl).openConnection() as HttpURLConnection
+
+                        connection.requestMethod = "POST"
+                        connection.connectTimeout = 30000
+                        connection.readTimeout = 120000
+                        connection.doOutput = true
+
+                        connection.setRequestProperty(
+                            "Content-Type",
+                            "application/json; charset=UTF-8"
+                        )
+
+                        // Firebase ID 토큰 전달
+                        connection.setRequestProperty(
+                            "Authorization",
+                            "Bearer $idToken"
+                        )
+
+                        // Render 서버에 재전송 요청
+                        connection.outputStream.use { output ->
+                            output.write(
+                                "{}".toByteArray(Charsets.UTF_8)
+                            )
+                        }
+
+                        val responseCode = connection.responseCode
+
+                        val responseStream =
+                            if (responseCode in 200..299) {
+                                connection.inputStream
+                            } else {
+                                connection.errorStream
+                            }
+
+                        val responseBody = responseStream
+                            ?.bufferedReader(Charsets.UTF_8)
+                            ?.use { it.readText() }
+                            ?: ""
+
+                        val responseJson = JSONObject(responseBody)
+
+                        val success =
+                            responseCode in 200..299 &&
+                                    responseJson.optBoolean("success", false)
+
+                        runOnUiThread {
+
+                            if (isFinishing || isDestroyed) {
+                                return@runOnUiThread
+                            }
+
+                            btnResendVerification.isEnabled = true
+
+                            if (success) {
+                                Toast.makeText(
+                                    this,
+                                    "CareMate 인증 메일을 다시 보냈습니다. 받은 편지함을 확인해 주세요.",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            } else {
+                                Toast.makeText(
+                                    this,
+                                    "인증 메일 발송에 실패했습니다. 잠시 후 다시 시도해 주세요.",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
+                        }
+
+                    } catch (e: Exception) {
+
+                        android.util.Log.e(
+                            "GuardianEmailVerification",
+                            "인증 메일 재전송 오류",
+                            e
+                        )
+
+                        runOnUiThread {
+
+                            if (isFinishing || isDestroyed) {
+                                return@runOnUiThread
+                            }
+
+                            btnResendVerification.isEnabled = true
+
+                            Toast.makeText(
+                                this,
+                                "서버 연결에 실패했습니다. 잠시 후 다시 시도해 주세요.",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+
+                    } finally {
+                        connection?.disconnect()
+                    }
+                }
             }
-            .addOnFailureListener {
+    }
 
-                Toast.makeText(
-                    this,
-                    "인증 메일 발송에 실패했습니다. 잠시 후 다시 시도해 주세요.",
-                    Toast.LENGTH_LONG
-                ).show()
+    override fun onDestroy() {
+        super.onDestroy()
 
-                btnResendVerification.isEnabled = true
-            }
+        // 네트워크 작업 스레드 종료
+        executor.shutdown()
     }
 }

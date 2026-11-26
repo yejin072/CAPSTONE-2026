@@ -1,0 +1,545 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="#F3F1EA"
+    android:fitsSystemWindows="true">
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:fillViewport="true">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="20dp">
+
+            <!-- 날짜 -->
+            <TextView
+                android:id="@+id/dateText"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="N월 N일 N요일"
+                android:textColor="#78909C"
+                android:textSize="14sp"
+                android:layout_marginBottom="20dp" />
+
+            <!-- 사용자 이름 + 로그아웃 -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:layout_marginBottom="18dp">
+
+                <ImageView
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
+                    android:src="@drawable/ic_health"
+                    android:contentDescription="건강관리 아이콘"
+                    android:scaleType="fitCenter"
+                    android:layout_marginEnd="10dp" />
+
+                <TextView
+                    android:id="@+id/userName"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="사용자 연결 확인 중"
+                    android:textColor="#171717"
+                    android:textSize="21sp"
+                    android:textStyle="bold" />
+
+                <Button
+                    android:id="@+id/btnLogout"
+                    android:layout_width="wrap_content"
+                    android:layout_height="40dp"
+                    android:minWidth="0dp"
+                    android:minHeight="0dp"
+                    android:paddingHorizontal="12dp"
+                    android:text="로그아웃"
+                    android:textSize="12sp"
+                    android:textColor="#3452B5"
+                    android:backgroundTint="#E1E7FA" />
+
+            </LinearLayout>
+
+            <!-- 건강 일정 제목 -->
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="건강 일정"
+                android:textColor="#3452B5"
+                android:textStyle="bold"
+                android:textSize="21sp"
+                android:layout_marginBottom="14dp" />
+
+            <!-- 좌우 스크롤 가능한 건강 일정 -->
+            <HorizontalScrollView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:scrollbars="none"
+                android:fillViewport="false"
+                android:layout_marginBottom="24dp">
+
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+
+                    <!-- 복약 일정 카드 -->
+                    <LinearLayout
+                        android:layout_width="260dp"
+                        android:layout_height="260dp"
+                        android:orientation="vertical"
+                        android:padding="14dp"
+                        android:background="#E9EDF9">
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="복약 일정"
+                            android:textSize="18sp"
+                            android:textStyle="bold"
+                            android:textColor="#26345E"
+                            android:layout_marginBottom="10dp" />
+
+                        <!-- 복약 목록 스크롤 -->
+                        <ScrollView
+                            android:id="@+id/medicineScrollView"
+                            android:layout_width="match_parent"
+                            android:layout_height="0dp"
+                            android:layout_weight="1"
+                            android:fillViewport="true"
+                            android:scrollbars="vertical"
+                            android:overScrollMode="ifContentScrolls"
+                            android:nestedScrollingEnabled="false">
+
+                            <LinearLayout
+                                android:id="@+id/medicineList"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:orientation="vertical" />
+
+                        </ScrollView>
+
+                        <!-- 스크롤 안내 -->
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal"
+                            android:gravity="center"
+                            android:layout_marginTop="8dp">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="▲\n▼"
+                                android:textColor="#3452B5"
+                                android:textSize="6sp"
+                                android:gravity="center"
+                                android:lineSpacingExtra="-3dp"
+                                android:contentDescription="위아래 방향" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="위아래로 움직여 전체 일정을 확인하세요"
+                                android:textColor="#3452B5"
+                                android:textSize="12sp"
+                                android:layout_marginStart="6dp" />
+
+                        </LinearLayout>
+
+                    </LinearLayout>
+
+                    <!-- 내원 일정 카드 -->
+                    <LinearLayout
+                        android:layout_width="260dp"
+                        android:layout_height="260dp"
+                        android:orientation="vertical"
+                        android:padding="14dp"
+                        android:background="#E9EDF9"
+                        android:layout_marginStart="12dp">
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="내원 일정"
+                            android:textSize="18sp"
+                            android:textStyle="bold"
+                            android:textColor="#26345E"
+                            android:layout_marginBottom="10dp" />
+
+                        <!-- 내원 목록 스크롤 -->
+                        <ScrollView
+                            android:id="@+id/hospitalScrollView"
+                            android:layout_width="match_parent"
+                            android:layout_height="0dp"
+                            android:layout_weight="1"
+                            android:fillViewport="true"
+                            android:scrollbars="vertical"
+                            android:overScrollMode="ifContentScrolls"
+                            android:nestedScrollingEnabled="false">
+
+                            <LinearLayout
+                                android:id="@+id/hospitalList"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:orientation="vertical" />
+
+                        </ScrollView>
+
+                        <!-- 스크롤 안내 -->
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal"
+                            android:gravity="center"
+                            android:layout_marginTop="8dp">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="▲\n▼"
+                                android:textColor="#3452B5"
+                                android:textSize="6sp"
+                                android:gravity="center"
+                                android:lineSpacingExtra="-3dp"
+                                android:contentDescription="위아래 방향" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="위아래로 움직여 전체 일정을 확인하세요"
+                                android:textColor="#3452B5"
+                                android:textSize="12sp"
+                                android:layout_marginStart="6dp" />
+
+                        </LinearLayout>
+
+                    </LinearLayout>
+
+                </LinearLayout>
+
+            </HorizontalScrollView>
+
+            <!-- 오늘 복용 시간 전 -->
+            <LinearLayout
+                android:id="@+id/beforeCard"
+                android:layout_width="match_parent"
+                android:layout_height="175dp"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:background="#FFFFFF"
+                android:padding="15dp">
+
+                <ImageView
+                    android:layout_width="65dp"
+                    android:layout_height="58dp"
+                    android:contentDescription="시계 아이콘"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_clock" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="오늘 복용 기록이 아직 없어요"
+                    android:textColor="#171717"
+                    android:textSize="17sp"
+                    android:layout_marginTop="8dp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="복약 일정이 등록되면 여기에 표시돼요."
+                    android:textColor="#607D8B"
+                    android:textSize="12sp"
+                    android:layout_marginTop="8dp" />
+
+            </LinearLayout>
+
+            <!-- 복용 진행 중 -->
+            <LinearLayout
+                android:id="@+id/progressCard"
+                android:layout_width="match_parent"
+                android:layout_height="175dp"
+                android:orientation="vertical"
+                android:padding="16dp"
+                android:background="#FFFFFF"
+                android:visibility="gone">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="오늘 복용"
+                    android:textColor="#78909C"
+                    android:textSize="20sp" />
+
+                <TextView
+                    android:id="@+id/progressText"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="0 / 0 완료"
+                    android:textColor="#3452B5"
+                    android:textSize="28sp"
+                    android:textStyle="bold"
+                    android:layout_marginTop="5dp" />
+
+                <ProgressBar
+                    android:id="@+id/progressBar"
+                    style="?android:attr/progressBarStyleHorizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="12dp"
+                    android:max="100"
+                    android:progress="0"
+                    android:progressTint="#3452B5"
+                    android:layout_marginTop="10dp" />
+
+                <TextView
+                    android:id="@+id/lastTimeText"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="아직 복용 완료 기록이 없습니다."
+                    android:textColor="#78909C"
+                    android:textSize="15sp"
+                    android:layout_marginTop="8dp" />
+
+            </LinearLayout>
+
+            <!-- 미복용 -->
+            <LinearLayout
+                android:id="@+id/missedCard"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="16dp"
+                android:background="#FFB6B6"
+                android:visibility="gone">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="#FFF0F0"
+                    android:padding="14dp"
+                    android:text="약을 아직 복용하지 않았어요"
+                    android:textColor="#C94444"
+                    android:textStyle="bold"
+                    android:textSize="13sp" />
+
+                <TextView
+                    android:id="@+id/missedMedicineText"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="약 이름"
+                    android:textColor="#171717"
+                    android:textSize="16sp"
+                    android:textStyle="bold"
+                    android:layout_marginTop="18dp" />
+
+                <TextView
+                    android:id="@+id/missedTimeText"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="복용 예정 시간"
+                    android:textColor="#171717"
+                    android:textSize="14sp"
+                    android:layout_marginTop="5dp" />
+
+            </LinearLayout>
+
+            <!-- 응급 안내 -->
+            <TextView
+                android:id="@+id/emergencyText"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:padding="10dp"
+                android:background="#FFF0D9"
+                android:text="응급 증상이 의심되면 즉시 119 또는 의료기관에 연락하세요."
+                android:textColor="#B56B19"
+                android:textSize="11sp"
+                android:visibility="gone" />
+
+            <!-- 전체 복용 완료 -->
+            <LinearLayout
+                android:id="@+id/completedCard"
+                android:layout_width="match_parent"
+                android:layout_height="175dp"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:padding="15dp"
+                android:background="#3452B5"
+                android:visibility="gone">
+
+                <TextView
+                    android:layout_width="64dp"
+                    android:layout_height="64dp"
+                    android:text="✓"
+                    android:textColor="#3452B5"
+                    android:textSize="42sp"
+                    android:gravity="center"
+                    android:background="@drawable/bg_check_circle" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="오늘 약을 모두 드셨어요"
+                    android:textColor="#FFFFFF"
+                    android:textSize="17sp"
+                    android:layout_marginTop="10dp" />
+
+                <TextView
+                    android:id="@+id/completedTimeText"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="마지막 복용 시간"
+                    android:textColor="#DCE5FF"
+                    android:textSize="12sp"
+                    android:layout_marginTop="8dp" />
+
+            </LinearLayout>
+
+            <!-- 복약 이행률 그래프 -->
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="복약 이행률"
+                android:textColor="#3452B5"
+                android:textStyle="bold"
+                android:textSize="19sp"
+                android:layout_marginTop="24dp"
+                android:layout_marginBottom="12dp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="16dp"
+                android:background="#FFFFFF"
+                android:layout_marginBottom="18dp">
+
+                <!-- 이번 주 -->
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="이번 주"
+                    android:textColor="#171717"
+                    android:textStyle="bold"
+                    android:textSize="15sp" />
+
+                <TextView
+                    android:id="@+id/weeklyRateText"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="불러오는 중..."
+                    android:textColor="#3452B5"
+                    android:textSize="25sp"
+                    android:textStyle="bold"
+                    android:layout_marginTop="6dp" />
+
+                <ProgressBar
+                    android:id="@+id/weeklyRateBar"
+                    style="?android:attr/progressBarStyleHorizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="14dp"
+                    android:max="100"
+                    android:progress="0"
+                    android:progressTint="#219653"
+                    android:progressBackgroundTint="#E8E8E8"
+                    android:layout_marginTop="8dp" />
+
+                <TextView
+                    android:id="@+id/weeklyDetailText"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="이번 주 복약 기록"
+                    android:textColor="#78909C"
+                    android:textSize="12sp"
+                    android:layout_marginTop="6dp" />
+
+                <!-- 구분선 -->
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="#E8E8E8"
+                    android:layout_marginTop="16dp"
+                    android:layout_marginBottom="16dp" />
+
+                <!-- 이번 달 -->
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="이번 달"
+                    android:textColor="#171717"
+                    android:textStyle="bold"
+                    android:textSize="15sp" />
+
+                <TextView
+                    android:id="@+id/monthlyRateText"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="불러오는 중..."
+                    android:textColor="#3452B5"
+                    android:textSize="25sp"
+                    android:textStyle="bold"
+                    android:layout_marginTop="6dp" />
+
+                <ProgressBar
+                    android:id="@+id/monthlyRateBar"
+                    style="?android:attr/progressBarStyleHorizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="14dp"
+                    android:max="100"
+                    android:progress="0"
+                    android:progressTint="#219653"
+                    android:progressBackgroundTint="#E8E8E8"
+                    android:layout_marginTop="8dp" />
+
+                <TextView
+                    android:id="@+id/monthlyDetailText"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="이번 달 복용 완료 횟수"
+                    android:textColor="#78909C"
+                    android:textSize="12sp"
+                    android:layout_marginTop="6dp" />
+
+            </LinearLayout>
+
+        </LinearLayout>
+    </ScrollView>
+
+    <!-- 연결 상태 -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="52dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingHorizontal="16dp"
+        android:background="#E2F5E5">
+
+        <TextView
+            android:id="@+id/connectionStatusText"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="사용자 연결 확인 중"
+            android:textColor="#4DAB65"
+            android:textSize="12sp" />
+
+        <TextView
+            android:id="@+id/connectionDetailText"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="확인 중"
+            android:textColor="#4DAB65"
+            android:textSize="12sp" />
+
+    </LinearLayout>
+
+</LinearLayout>
