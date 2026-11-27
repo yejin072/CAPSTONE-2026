@@ -6,6 +6,7 @@ does not fetch or persist a user's medicine records or health profile.
 from __future__ import annotations
 
 import os
+import time
 from typing import Callable
 
 from flask import Flask, g, jsonify, request
@@ -96,6 +97,7 @@ def register_dur_routes(
 
     @app.route("/dur-check", methods=["POST"])
     def dur_check():
+        request_started = time.perf_counter()
         authorization = request.headers.get("Authorization", "")
         scheme, separator, token = authorization.partition(" ")
 
@@ -128,6 +130,7 @@ def register_dur_routes(
         # Keep the verified identity available for future user-scoped server work.
         # The UID is not accepted from the request body.
         g.firebase_uid = uid
+        auth_elapsed_ms = (time.perf_counter() - request_started) * 1000
 
         if request.content_length is not None and request.content_length > MAX_REQUEST_BYTES:
             return jsonify({
@@ -182,11 +185,13 @@ def register_dur_routes(
                 "error": "current_medicines의 각 항목은 JSON 객체여야 합니다."
             }), 400
 
+        dur_started = time.perf_counter()
         try:
             result = make_checker().check_new_medicines_against_current(
                 new_medicines,
                 current_medicines,
             )
+            dur_elapsed_ms = (time.perf_counter() - dur_started) * 1000
         except ValueError as error:
             return jsonify({"error": str(error)}), 400
         except (DurDatabaseError, OSError):
@@ -205,6 +210,7 @@ def register_dur_routes(
         # e약은요 is used to explain the newly prescribed medicines.
         # Existing medicines are used only in exact DUR pair checks; fetching
         # their general drug leaflets is unnecessary for this comparison.
+        easy_started = time.perf_counter()
         try:
             easy_drug_result = make_easy_drug_client().lookup_medicines(
                 new_medicines
@@ -224,7 +230,9 @@ def register_dur_routes(
                 "results": [],
                 "notice": "e약은요 조회를 완료하지 못했습니다. DUR 조회 결과와 별도로 확인해 주세요.",
             }
+        easy_elapsed_ms = (time.perf_counter() - easy_started) * 1000
 
+        ai_started = time.perf_counter()
         try:
             ai_explanation = make_explainer().explain(
                 result,
@@ -237,12 +245,31 @@ def register_dur_routes(
                 "text": "",
                 "message": "AI 설명을 생성하지 못했습니다. 공식 조회 결과를 별도로 확인해 주세요.",
             }
+        ai_elapsed_ms = (time.perf_counter() - ai_started) * 1000
 
-        return jsonify({
+        response = jsonify({
             "api_version": 1,
             "result_type": "official_dur_lookup",
             "data_source": "MFDS_DUR",
             "dur_result": result,
             "easy_drug_info": easy_drug_result,
             "ai_explanation": ai_explanation,
-        }), 200
+        })
+        total_elapsed_ms = (time.perf_counter() - request_started) * 1000
+        response.headers["Server-Timing"] = (
+            f"auth;dur={auth_elapsed_ms:.1f}, "
+            f"dur;dur={dur_elapsed_ms:.1f}, "
+            f"easy-drug;dur={easy_elapsed_ms:.1f}, "
+            f"ai;dur={ai_elapsed_ms:.1f}, "
+            f"total;dur={total_elapsed_ms:.1f}"
+        )
+        app.logger.info(
+            "DUR_CHECK_TIMING auth_ms=%.1f dur_ms=%.1f easy_drug_ms=%.1f "
+            "ai_ms=%.1f total_ms=%.1f",
+            auth_elapsed_ms,
+            dur_elapsed_ms,
+            easy_elapsed_ms,
+            ai_elapsed_ms,
+            total_elapsed_ms,
+        )
+        return response, 200

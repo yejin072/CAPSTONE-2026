@@ -5,6 +5,7 @@ explicitly and are never replaced with fuzzy name matches.
 """
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 import html
 import os
 import re
@@ -21,6 +22,7 @@ API_URL = (
     "getDrbEasyDrugList"
 )
 MAX_LOOKUPS_PER_REQUEST = 20
+MAX_PARALLEL_LOOKUPS = 5
 CACHE_TTL_SECONDS = 6 * 60 * 60
 
 _FIELD_MAP = {
@@ -207,6 +209,49 @@ class EasyDrugInfoClient:
 
         return normalized
 
+    def _lookup_result(
+        self,
+        item_seq: str,
+        item_name: str,
+    ) -> dict[str, Any]:
+        """Fetch one item and convert failures into an explicit result."""
+        try:
+            data = self._fetch_one(item_seq)
+            if data is None:
+                return {
+                    "item_seq": item_seq,
+                    "requested_item_name": item_name,
+                    "status": "not_found",
+                    "data": None,
+                    "message": (
+                        "e약은요에서 동일한 품목기준코드의 자료를 찾지 못했습니다. "
+                        "일반의약품 중심 자료이므로 모든 처방약이 제공되지는 않습니다."
+                    ),
+                }
+            return {
+                "item_seq": item_seq,
+                "requested_item_name": item_name,
+                "status": "found",
+                "data": data,
+                "message": "",
+            }
+        except requests.RequestException:
+            return {
+                "item_seq": item_seq,
+                "requested_item_name": item_name,
+                "status": "api_error",
+                "data": None,
+                "message": "e약은요 API 통신에 실패했습니다.",
+            }
+        except EasyDrugApiError as error:
+            return {
+                "item_seq": item_seq,
+                "requested_item_name": item_name,
+                "status": "api_error",
+                "data": None,
+                "message": str(error),
+            }
+
     def lookup_medicines(
         self,
         medicines: Sequence[Mapping[str, Any]],
@@ -244,57 +289,30 @@ class EasyDrugInfoClient:
                 for item_seq, item_name in requested
             ]
         else:
-            for index, (item_seq, item_name) in enumerate(requested):
-                if index >= self.max_lookups:
-                    results.append({
-                        "item_seq": item_seq,
-                        "requested_item_name": item_name,
-                        "status": "request_limit",
-                        "data": None,
-                        "message": (
-                            f"한 요청에서 조회할 수 있는 최대 품목 수 "
-                            f"({self.max_lookups}개)를 초과했습니다."
-                        ),
-                    })
-                    continue
+            # Independent product lookups run concurrently. executor.map keeps
+            # the original medicine order in the returned results.
+            allowed_items = requested[:self.max_lookups]
+            if allowed_items:
+                worker_count = min(MAX_PARALLEL_LOOKUPS, len(allowed_items))
+                with ThreadPoolExecutor(max_workers=worker_count) as executor:
+                    results.extend(
+                        executor.map(
+                            lambda pair: self._lookup_result(*pair),
+                            allowed_items,
+                        )
+                    )
 
-                try:
-                    data = self._fetch_one(item_seq)
-                    if data is None:
-                        results.append({
-                            "item_seq": item_seq,
-                            "requested_item_name": item_name,
-                            "status": "not_found",
-                            "data": None,
-                            "message": (
-                                "e약은요에서 동일한 품목기준코드의 자료를 찾지 못했습니다. "
-                                "일반의약품 중심 자료이므로 모든 처방약이 제공되지는 않습니다."
-                            ),
-                        })
-                    else:
-                        results.append({
-                            "item_seq": item_seq,
-                            "requested_item_name": item_name,
-                            "status": "found",
-                            "data": data,
-                            "message": "",
-                        })
-                except requests.RequestException:
-                    results.append({
-                        "item_seq": item_seq,
-                        "requested_item_name": item_name,
-                        "status": "api_error",
-                        "data": None,
-                        "message": "e약은요 API 통신에 실패했습니다.",
-                    })
-                except EasyDrugApiError as error:
-                    results.append({
-                        "item_seq": item_seq,
-                        "requested_item_name": item_name,
-                        "status": "api_error",
-                        "data": None,
-                        "message": str(error),
-                    })
+            for item_seq, item_name in requested[self.max_lookups:]:
+                results.append({
+                    "item_seq": item_seq,
+                    "requested_item_name": item_name,
+                    "status": "request_limit",
+                    "data": None,
+                    "message": (
+                        f"한 요청에서 조회할 수 있는 최대 품목 수 "
+                        f"({self.max_lookups}개)를 초과했습니다."
+                    ),
+                })
 
         results.extend(invalid_items)
         found_count = sum(result["status"] == "found" for result in results)
