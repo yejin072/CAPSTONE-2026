@@ -4,3 +4,4 @@ gunicorn
 paddleocr==3.3.2
 rapidfuzz
 Pillow
+firebase-admin

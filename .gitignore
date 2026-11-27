@@ -230,3 +230,12 @@ local.properties
 captures/
 .externalNativeBuild/
 .cxx/
+
+# CareMate local generated medicine databases
+Server/ocr/dur.db
+Server/ocr/dur_building.db
+Server/ocr/dur.db-*
+Server/ocr/dur_building.db-*
+
+Server/ocr/dur_compact.db
+Server/ocr/dur_compact_building.db

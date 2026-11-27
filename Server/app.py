@@ -13,9 +13,11 @@ from paddleocr import PaddleOCR
 from PIL import Image, ImageOps, UnidentifiedImageError
 from werkzeug.utils import secure_filename
 from ocr.postprocessing import MedicinePostProcessor
+from ocr.dur_api import register_dur_routes
 
 app = Flask(__name__)
 app.json.ensure_ascii = False
+register_dur_routes(app)
 
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
 MINDLOGIC_API_KEY = os.getenv("MINDLOGIC_API_KEY")
