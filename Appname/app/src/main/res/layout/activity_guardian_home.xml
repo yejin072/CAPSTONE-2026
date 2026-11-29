@@ -68,6 +68,42 @@
 
             </LinearLayout>
 
+            <!-- 아이디 연결 요청 -->
+            <LinearLayout
+                android:id="@+id/idConnectionRequestCard"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="16dp"
+                android:layout_marginBottom="22dp"
+                android:background="#FFFFFF"
+                android:visibility="gone">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="보호자 연결 요청"
+                    android:textColor="#26345E"
+                    android:textSize="18sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="5dp"
+                    android:layout_marginBottom="12dp"
+                    android:text="사용자가 보낸 연결 요청을 확인해 주세요."
+                    android:textColor="#78909C"
+                    android:textSize="12sp" />
+
+                <LinearLayout
+                    android:id="@+id/idConnectionRequestList"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical" />
+
+            </LinearLayout>
+
             <!-- 건강 일정 제목 -->
             <TextView
                 android:layout_width="wrap_content"
@@ -76,10 +112,20 @@
                 android:textColor="#3452B5"
                 android:textStyle="bold"
                 android:textSize="21sp"
+                android:layout_marginBottom="6dp" />
+
+            <!-- 좌우 스크롤 안내 -->
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="화면을 좌우로 이동하여 복약 일정 및 내원 일정을 확인하실 수 있습니다"
+                android:textColor="#78909C"
+                android:textSize="12sp"
                 android:layout_marginBottom="14dp" />
 
             <!-- 좌우 스크롤 가능한 건강 일정 -->
             <HorizontalScrollView
+                android:id="@+id/healthScheduleScroll"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:scrollbars="none"
@@ -93,7 +139,7 @@
 
                     <!-- 복약 일정 카드 -->
                     <LinearLayout
-                        android:layout_width="260dp"
+                        android:layout_width="340dp"
                         android:layout_height="260dp"
                         android:orientation="vertical"
                         android:padding="14dp"
@@ -108,7 +154,6 @@
                             android:textColor="#26345E"
                             android:layout_marginBottom="10dp" />
 
-                        <!-- 복약 목록 스크롤 -->
                         <ScrollView
                             android:id="@+id/medicineScrollView"
                             android:layout_width="match_parent"
@@ -127,7 +172,7 @@
 
                         </ScrollView>
 
-                        <!-- 스크롤 안내 -->
+                        <!-- 세로 스크롤 안내 -->
                         <LinearLayout
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
@@ -159,7 +204,7 @@
 
                     <!-- 내원 일정 카드 -->
                     <LinearLayout
-                        android:layout_width="260dp"
+                        android:layout_width="340dp"
                         android:layout_height="260dp"
                         android:orientation="vertical"
                         android:padding="14dp"
@@ -175,7 +220,6 @@
                             android:textColor="#26345E"
                             android:layout_marginBottom="10dp" />
 
-                        <!-- 내원 목록 스크롤 -->
                         <ScrollView
                             android:id="@+id/hospitalScrollView"
                             android:layout_width="match_parent"
@@ -194,7 +238,7 @@
 
                         </ScrollView>
 
-                        <!-- 스크롤 안내 -->
+                        <!-- 세로 스크롤 안내 -->
                         <LinearLayout
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
@@ -248,7 +292,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="오늘 복용 기록이 아직 없어요"
+                    android:text="아직 완료된 복용 기록이 없어요"
                     android:textColor="#171717"
                     android:textSize="17sp"
                     android:layout_marginTop="8dp" />
@@ -256,7 +300,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="복약 일정이 등록되면 여기에 표시돼요."
+                    android:text="사용자가 복용을 완료하면 이곳에서 확인하실 수 있어요."
                     android:textColor="#607D8B"
                     android:textSize="12sp"
                     android:layout_marginTop="8dp" />
@@ -462,7 +506,6 @@
                     android:textSize="12sp"
                     android:layout_marginTop="6dp" />
 
-                <!-- 구분선 -->
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
@@ -539,6 +582,34 @@
             android:text="확인 중"
             android:textColor="#4DAB65"
             android:textSize="12sp" />
+
+    </LinearLayout>
+
+    <!-- 하단 QR 인증 메뉴 -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="64dp"
+        android:orientation="vertical"
+        android:gravity="center"
+        android:background="#F3F1EA">
+
+        <ImageButton
+            android:id="@+id/btnShowGuardianQr"
+            android:layout_width="42dp"
+            android:layout_height="42dp"
+            android:padding="9dp"
+            android:src="@drawable/ic_qr_code"
+            android:scaleType="fitCenter"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="QR 코드 인증"
+            android:tint="#3452B5" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="QR 인증"
+            android:textColor="#3452B5"
+            android:textSize="10sp" />
 
     </LinearLayout>
 

@@ -27,6 +27,12 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
 import kotlinx.coroutines.launch
 import java.util.Calendar
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 
 class LoginActivity : AppCompatActivity() {
 
@@ -36,6 +42,11 @@ class LoginActivity : AppCompatActivity() {
 
     private var isCheckingAccount = false
 
+    private lateinit var notificationPermissionLauncher:
+            ActivityResultLauncher<String>
+
+    private var notificationPermissionCallback: (() -> Unit)? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_login)
@@ -43,6 +54,24 @@ class LoginActivity : AppCompatActivity() {
         auth = FirebaseAuth.getInstance()
         db = FirebaseFirestore.getInstance()
         credentialManager = CredentialManager.create(this)
+
+
+        // Android 알림 권한 요청 결과 처리
+        notificationPermissionLauncher =
+            registerForActivityResult(
+                ActivityResultContracts.RequestPermission()
+            ) { isGranted ->
+
+                if (isGranted) {
+                    Log.d("LoginActivity", "알림 권한 허용")
+                } else {
+                    Log.d("LoginActivity", "알림 권한 거부")
+                }
+
+                // 권한 허용 여부와 관계없이 다음 화면으로 이동
+                notificationPermissionCallback?.invoke()
+                notificationPermissionCallback = null
+            }
 
         val googleButton =
             findViewById<LinearLayout>(R.id.googleButton)
@@ -64,6 +93,36 @@ class LoginActivity : AppCompatActivity() {
 
         // 기존 로그인 상태 확인
         checkSavedLogin()
+    }
+
+    // Android 13 이상 알림 권한 요청
+    private fun requestNotificationPermission(
+        onComplete: () -> Unit
+    ) {
+        // Android 12 이하에서는 런타임 알림 권한이 필요하지 않음
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            onComplete()
+            return
+        }
+
+        // 이미 알림 권한이 허용된 경우
+        if (
+            ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+        ) {
+            onComplete()
+            return
+        }
+
+        // 권한 요청 후 실행할 작업 저장
+        notificationPermissionCallback = onComplete
+
+        // 사용자에게 알림 권한 요청
+        notificationPermissionLauncher.launch(
+            Manifest.permission.POST_NOTIFICATIONS
+        )
     }
 
     // 앱 실행 시 기존 로그인 계정 확인
@@ -97,7 +156,7 @@ class LoginActivity : AppCompatActivity() {
                 return@addOnCompleteListener
             }
 
-            // 현재 로그인 계정이 환자인지 보호자인지 확인
+            // 현재 로그인 계정이 사용자인지 보호자인지 확인
             checkCurrentAccount(refreshedUser.uid)
         }
     }
@@ -215,7 +274,7 @@ class LoginActivity : AppCompatActivity() {
             }
     }
 
-    // 현재 로그인 계정이 보호자인지 환자인지 확인
+    // 현재 로그인 계정이 보호자인지 사용자인지 확인
     private fun checkCurrentAccount(userId: String) {
 
         if (auth.currentUser?.uid != userId) {
@@ -282,7 +341,7 @@ class LoginActivity : AppCompatActivity() {
 
                 } else {
 
-                    // guardians 문서가 없으면 일반 환자 계정으로 확인
+                    // guardians 문서가 없으면 일반 사용자 계정으로 확인
                     checkUserProfile(userId)
                 }
             }
@@ -327,7 +386,11 @@ class LoginActivity : AppCompatActivity() {
                 isCheckingAccount = false
 
                 if (birthYear != null) {
-                    moveToHome()
+                    CareMateWorkerApi.registerCurrentPushToken()
+
+                    requestNotificationPermission {
+                        moveToHome()
+                    }
                 } else {
                     showBirthYearDialog(userId)
                 }
@@ -549,7 +612,11 @@ class LoginActivity : AppCompatActivity() {
                     Toast.LENGTH_SHORT
                 ).show()
 
-                moveToHome()
+                CareMateWorkerApi.registerCurrentPushToken()
+
+                requestNotificationPermission {
+                    moveToHome()
+                }
             }
             .addOnFailureListener { e ->
 
@@ -565,7 +632,7 @@ class LoginActivity : AppCompatActivity() {
             }
     }
 
-    // 환자 홈 화면으로 이동
+    // 사용자 홈 화면으로 이동
     private fun moveToHome() {
 
         val intent = Intent(

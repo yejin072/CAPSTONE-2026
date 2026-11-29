@@ -324,6 +324,8 @@ class GuardianLoginActivity : AppCompatActivity() {
                         Toast.LENGTH_SHORT
                     ).show()
 
+                    CareMateWorkerApi.registerCurrentPushToken()
+
                     val intent = Intent(
                         this,
                         GuardianHomeActivity::class.java
