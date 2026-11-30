@@ -4,18 +4,17 @@
     android:viewportWidth="240"
     android:viewportHeight="240">
 
-    <!-- 형광 초록색 정사각형 배경 -->
     <path
-        android:fillColor="#39E52B"
+        android:fillColor="#5CFF33"
         android:pathData="M0,0 H240 V240 H0 Z" />
 
-    <!-- 연한 연두색 체크 표시 -->
     <path
         android:fillColor="@android:color/transparent"
-        android:strokeColor="#B9EE84"
-        android:strokeWidth="17"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="22"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
         android:pathData="M48,120 L99,171 L194,68" />
 
 </vector>
+

@@ -23,9 +23,9 @@
 
             <TextView
                 android:id="@+id/btnBack"
-                android:layout_width="40dp"
+                android:layout_width="22dp"
                 android:layout_height="40dp"
-                android:gravity="center"
+                android:gravity="start|center_vertical"
                 android:includeFontPadding="false"
                 android:text="‹"
                 android:layout_marginBottom="4dp"
@@ -38,7 +38,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="40dp"
-                android:layout_marginStart="8dp"
+                android:layout_marginStart="0dp"
                 android:gravity="center_vertical"
                 android:includeFontPadding="false"
                 android:text="QR 인증을 통한 사용자 연결"
@@ -80,7 +80,7 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="사용자의 휴대폰에 표시된 QR 코드를 카메라로 스캔해 주세요."
+                android:text="사용자의 휴대폰에 표시된 QR 코드를 \n 카메라로 스캔해 주세요."
                 android:textColor="#607080"
                 android:textSize="14sp"
                 android:gravity="center"
