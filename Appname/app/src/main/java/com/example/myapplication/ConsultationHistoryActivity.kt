@@ -10,6 +10,8 @@ import androidx.recyclerview.widget.RecyclerView
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
 import org.json.JSONObject
+import android.util.Log
+import com.google.firebase.auth.FirebaseAuth
 
 class ConsultationHistoryActivity : AppCompatActivity() {
 
@@ -51,43 +53,84 @@ class ConsultationHistoryActivity : AppCompatActivity() {
         loadConsultationHistories() // 화면으로 돌아올 때 목록 새로고침
     }
 
+
     private fun loadConsultationHistories() {
+
+        // 현재 로그인한 사용자 확인
+        val user = FirebaseAuth.getInstance().currentUser
+
+        if (user == null) {
+            Toast.makeText(
+                this,
+                "로그인 정보를 확인할 수 없습니다.",
+                Toast.LENGTH_SHORT
+            ).show()
+            return
+        }
+
         val db = FirebaseFirestore.getInstance()
+
         db.collection("visitSummaries")
+            .whereEqualTo("userId", user.uid)
             .orderBy("createdAt", Query.Direction.DESCENDING)
             .get()
             .addOnSuccessListener { result ->
+
                 historyList.clear()
+
                 for (document in result) {
+
                     val docId = document.id
                     val date = document.getString("visitDate") ?: ""
+
                     val savedAnalysis = document.getString("analysisJson")
-                        ?.let { runCatching { JSONObject(it) }.getOrNull() }
+                        ?.let {
+                            runCatching { JSONObject(it) }.getOrNull()
+                        }
+
                     val symptomNames = mutableListOf<String>()
                     val symptomArray = savedAnalysis?.optJSONArray("symptoms")
+
                     if (symptomArray != null) {
                         for (index in 0 until symptomArray.length()) {
                             val symptom = symptomArray.optJSONObject(index) ?: continue
                             val name = symptom.optString("name", "").trim()
-                            if (name.isNotBlank()) symptomNames.add(name)
+
+                            if (name.isNotBlank()) {
+                                symptomNames.add(name)
+                            }
                         }
                     }
+
                     val title = if (savedAnalysis != null) {
-                        symptomNames.joinToString(" · ").ifBlank { "진료 상담" }
+                        symptomNames.joinToString(" · ")
+                            .ifBlank { "진료 상담" }
                     } else {
                         document.getString("title") ?: "진료 상담"
                     }
-                    val summary = document.getString("summary") ?: "" // 👈 Firestore에서 summary 가져오기
+
+                    val summary = document.getString("summary") ?: ""
+
                     val tag = if (savedAnalysis != null) {
-                        val instructionArray = savedAnalysis.optJSONArray("doctor_instructions")
+
+                        val instructionArray =
+                            savedAnalysis.optJSONArray("doctor_instructions")
+
                         val instructions = mutableListOf<String>()
+
                         if (instructionArray != null) {
                             for (index in 0 until instructionArray.length()) {
-                                val instruction = instructionArray.optString(index, "").trim()
-                                if (instruction.isNotBlank()) instructions.add(instruction)
+                                val instruction =
+                                    instructionArray.optString(index, "").trim()
+
+                                if (instruction.isNotBlank()) {
+                                    instructions.add(instruction)
+                                }
                             }
                         }
+
                         instructions.joinToString(" · ")
+
                     } else {
                         document.getString("recommendation") ?: ""
                     }
@@ -102,10 +145,27 @@ class ConsultationHistoryActivity : AppCompatActivity() {
                         )
                     )
                 }
+
                 historyAdapter.notifyDataSetChanged()
+
+                Log.d(
+                    "ConsultationHistory",
+                    "상담 기록 조회 성공: ${result.size()}건"
+                )
             }
-            .addOnFailureListener {
-                Toast.makeText(this, "기록을 불러오지 못했습니다.", Toast.LENGTH_SHORT).show()
+            .addOnFailureListener { e ->
+
+                Log.e(
+                    "ConsultationHistory",
+                    "상담 기록 조회 실패",
+                    e
+                )
+
+                Toast.makeText(
+                    this,
+                    "기록을 불러오지 못했습니다: ${e.localizedMessage}",
+                    Toast.LENGTH_LONG
+                ).show()
             }
     }
 

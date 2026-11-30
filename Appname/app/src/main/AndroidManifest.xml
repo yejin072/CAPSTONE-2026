@@ -9,8 +9,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.INTERNET" />
-    <uses-permission
-        android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
 
     <uses-feature
         android:name="android.hardware.camera.any"
@@ -44,15 +43,21 @@
             android:exported="false"
             android:foregroundServiceType="microphone" />
 
+        <!-- FCM 푸시 알림 수신 서비스 -->
+        <service
+            android:name=".CareMateFirebaseMessagingService"
+            android:exported="false">
+
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+
+        </service>
+
         <!-- Activity -->
         <activity
             android:name=".HomeActivity"
             android:exported="false" />
-
-<activity
-    android:name=".GuardianHomeActivity"
-    android:exported="true" />
-
 
         <activity
             android:name=".LoginActivity"
@@ -127,6 +132,54 @@
             android:name=".ConsultationDetailActivity"
             android:exported="false" />
 
+        <activity
+            android:name=".GuardianLoginActivity"
+            android:windowSoftInputMode="adjustResize"
+            android:exported="false" />
+
+        <activity
+            android:name=".GuardianSignupActivity"
+            android:windowSoftInputMode="adjustResize"
+            android:exported="false" />
+
+        <activity
+            android:name=".GuardianHomeActivity"
+            android:exported="true" />
+
+        <activity
+            android:name=".GuardianSearchActivity"
+            android:exported="true" />
+
+        <activity
+            android:name=".GuardianEmailVerificationActivity"
+            android:exported="true"
+            android:launchMode="singleTop">
+
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data
+                    android:scheme="https"
+                    android:host="associated-account.web.app"
+                    android:path="/return" />
+            </intent-filter>
+
+        </activity>
+
+        <activity
+            android:name=".GuardianConnectActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".GuardianQrActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".GuardianQrDisplayActivity"
+            android:exported="false" />
+
         <!-- 복약 알림 수신 -->
         <receiver
             android:name=".AlarmReceiver"
@@ -158,6 +211,9 @@
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
 
+        <meta-data
+            android:name="com.google.mlkit.vision.DEPENDENCIES"
+            android:value="barcode_ui" />
     </application>
 
 </manifest>

@@ -1,4 +1,3 @@
-
 package com.example.myapplication
 
 import android.content.Intent
@@ -7,17 +6,19 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.text.InputType
+import android.util.Log
 import android.util.TypedValue
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
-import androidx.lifecycle.lifecycleScope
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialException
+import androidx.lifecycle.lifecycleScope
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.auth.FirebaseAuth
@@ -26,7 +27,12 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
 import kotlinx.coroutines.launch
 import java.util.Calendar
-import android.widget.TextView
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 
 class LoginActivity : AppCompatActivity() {
 
@@ -34,33 +40,128 @@ class LoginActivity : AppCompatActivity() {
     private lateinit var credentialManager: CredentialManager
     private lateinit var db: FirebaseFirestore
 
+    private var isCheckingAccount = false
+
+    private lateinit var notificationPermissionLauncher:
+            ActivityResultLauncher<String>
+
+    private var notificationPermissionCallback: (() -> Unit)? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_login)
 
         auth = FirebaseAuth.getInstance()
         db = FirebaseFirestore.getInstance()
-
-        // 이미 로그인된 사용자인지 먼저 확인
-        val currentUser = auth.currentUser
-
-        if (currentUser != null) {
-            // 기존 로그인 사용자: 출생 연도 확인 후 홈으로 이동
-            checkUserProfile(currentUser.uid)
-            return
-        }
-
-        // 로그아웃 상태인 경우에만 Google 로그인 기능 초기화
         credentialManager = CredentialManager.create(this)
 
-        val googleButton = findViewById<LinearLayout>(R.id.googleButton)
 
+        // Android 알림 권한 요청 결과 처리
+        notificationPermissionLauncher =
+            registerForActivityResult(
+                ActivityResultContracts.RequestPermission()
+            ) { isGranted ->
+
+                if (isGranted) {
+                    Log.d("LoginActivity", "알림 권한 허용")
+                } else {
+                    Log.d("LoginActivity", "알림 권한 거부")
+                }
+
+                // 권한 허용 여부와 관계없이 다음 화면으로 이동
+                notificationPermissionCallback?.invoke()
+                notificationPermissionCallback = null
+            }
+
+        val googleButton =
+            findViewById<LinearLayout>(R.id.googleButton)
+
+        val guardianButton =
+            findViewById<LinearLayout>(R.id.guardianButton)
+
+        // Google 로그인
         googleButton.setOnClickListener {
             signInWithGoogle()
         }
+
+        // 보호자 로그인 화면으로 이동
+        guardianButton.setOnClickListener {
+            startActivity(
+                Intent(this, GuardianLoginActivity::class.java)
+            )
+        }
+
+        // 기존 로그인 상태 확인
+        checkSavedLogin()
     }
 
-    // Google 버튼 전용 로그인 요청
+    // Android 13 이상 알림 권한 요청
+    private fun requestNotificationPermission(
+        onComplete: () -> Unit
+    ) {
+        // Android 12 이하에서는 런타임 알림 권한이 필요하지 않음
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            onComplete()
+            return
+        }
+
+        // 이미 알림 권한이 허용된 경우
+        if (
+            ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+        ) {
+            onComplete()
+            return
+        }
+
+        // 권한 요청 후 실행할 작업 저장
+        notificationPermissionCallback = onComplete
+
+        // 사용자에게 알림 권한 요청
+        notificationPermissionLauncher.launch(
+            Manifest.permission.POST_NOTIFICATIONS
+        )
+    }
+
+    // 앱 실행 시 기존 로그인 계정 확인
+    private fun checkSavedLogin() {
+
+        val currentUser = auth.currentUser ?: return
+
+        if (isCheckingAccount) return
+
+        isCheckingAccount = true
+
+        currentUser.reload().addOnCompleteListener { task ->
+
+            if (isFinishing || isDestroyed) return@addOnCompleteListener
+
+            if (!task.isSuccessful) {
+                isCheckingAccount = false
+                auth.signOut()
+                Log.e(
+                    "LoginActivity",
+                    "저장된 로그인 정보 확인 실패",
+                    task.exception
+                )
+                return@addOnCompleteListener
+            }
+
+            val refreshedUser = auth.currentUser
+
+            if (refreshedUser == null) {
+                isCheckingAccount = false
+                return@addOnCompleteListener
+            }
+
+            // 현재 로그인 계정이 사용자인지 보호자인지 확인
+            checkCurrentAccount(refreshedUser.uid)
+        }
+    }
+
+    // Google 로그인 요청
     private fun signInWithGoogle() {
 
         lifecycleScope.launch {
@@ -100,7 +201,7 @@ class LoginActivity : AppCompatActivity() {
 
             } catch (e: GetCredentialException) {
 
-                android.util.Log.e(
+                Log.e(
                     "LoginActivity",
                     "Google 로그인 실패",
                     e
@@ -114,7 +215,7 @@ class LoginActivity : AppCompatActivity() {
 
             } catch (e: Exception) {
 
-                android.util.Log.e(
+                Log.e(
                     "LoginActivity",
                     "로그인 중 오류 발생",
                     e
@@ -132,7 +233,10 @@ class LoginActivity : AppCompatActivity() {
     // Google ID Token으로 Firebase 로그인
     private fun firebaseAuthWithGoogle(idToken: String) {
 
-        val credential = GoogleAuthProvider.getCredential(idToken, null)
+        val credential = GoogleAuthProvider.getCredential(
+            idToken,
+            null
+        )
 
         auth.signInWithCredential(credential)
             .addOnCompleteListener(this) { task ->
@@ -156,15 +260,111 @@ class LoginActivity : AppCompatActivity() {
                         Toast.LENGTH_SHORT
                     ).show()
 
-                    checkUserProfile(currentUser.uid)
+                    // Google 로그인 계정도 역할을 먼저 확인
+                    checkCurrentAccount(currentUser.uid)
 
                 } else {
+
                     Toast.makeText(
                         this,
                         "로그인에 실패했습니다: ${task.exception?.localizedMessage}",
                         Toast.LENGTH_LONG
                     ).show()
                 }
+            }
+    }
+
+    // 현재 로그인 계정이 보호자인지 사용자인지 확인
+    private fun checkCurrentAccount(userId: String) {
+
+        if (auth.currentUser?.uid != userId) {
+            isCheckingAccount = false
+            return
+        }
+
+        db.collection("guardians")
+            .document(userId)
+            .get()
+            .addOnSuccessListener { document ->
+
+                if (isFinishing || isDestroyed) return@addOnSuccessListener
+
+                if (auth.currentUser?.uid != userId) {
+                    isCheckingAccount = false
+                    return@addOnSuccessListener
+                }
+
+                if (document.exists()) {
+
+                    val role = document.getString("role")
+
+                    // 보호자 계정인 경우
+                    if (role == "guardian") {
+
+                        val currentUser = auth.currentUser
+
+                        if (currentUser == null) {
+                            isCheckingAccount = false
+                            return@addOnSuccessListener
+                        }
+
+                        // 이메일 인증 여부 확인
+                        if (!currentUser.isEmailVerified) {
+
+                            auth.signOut()
+                            isCheckingAccount = false
+
+                            Toast.makeText(
+                                this,
+                                "보호자 이메일 인증 후 로그인해 주세요.",
+                                Toast.LENGTH_LONG
+                            ).show()
+
+                            return@addOnSuccessListener
+                        }
+
+                        isCheckingAccount = false
+                        moveToGuardianHome()
+
+                    } else {
+
+                        // 보호자 문서가 있지만 역할이 잘못된 경우
+                        auth.signOut()
+                        isCheckingAccount = false
+
+                        Toast.makeText(
+                            this,
+                            "계정 정보를 확인할 수 없습니다.",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+
+                } else {
+
+                    // guardians 문서가 없으면 일반 사용자 계정으로 확인
+                    checkUserProfile(userId)
+                }
+            }
+            .addOnFailureListener { e ->
+
+                if (auth.currentUser?.uid != userId) {
+                    isCheckingAccount = false
+                    return@addOnFailureListener
+                }
+
+                isCheckingAccount = false
+
+                Log.e(
+                    "LoginActivity",
+                    "계정 유형 확인 실패",
+                    e
+                )
+
+                Toast.makeText(
+                    this,
+                    "계정 정보를 확인할 수 없습니다. 네트워크를 확인해 주세요.",
+                    Toast.LENGTH_LONG
+                ).show()
             }
     }
 
@@ -177,34 +377,61 @@ class LoginActivity : AppCompatActivity() {
             .addOnSuccessListener { document ->
 
                 if (auth.currentUser?.uid != userId) {
+                    isCheckingAccount = false
                     return@addOnSuccessListener
                 }
 
                 val birthYear = document.getLong("birthYear")
 
+                isCheckingAccount = false
+
                 if (birthYear != null) {
+                    CareMateWorkerApi.registerCurrentPushToken()
 
-                    // 이미 출생 연도가 등록된 사용자
-                    moveToHome()
-
+                    requestNotificationPermission {
+                        moveToHome()
+                    }
                 } else {
-
-                    // 처음 로그인했거나 출생 연도가 없는 사용자
                     showBirthYearDialog(userId)
                 }
             }
             .addOnFailureListener { e ->
 
                 if (auth.currentUser?.uid != userId) {
+                    isCheckingAccount = false
                     return@addOnFailureListener
                 }
+
+                isCheckingAccount = false
 
                 Toast.makeText(
                     this,
                     "사용자 정보를 확인할 수 없습니다: ${e.localizedMessage}",
                     Toast.LENGTH_LONG
                 ).show()
+
+                Log.e(
+                    "LoginActivity",
+                    "사용자 정보 조회 실패",
+                    e
+                )
             }
+    }
+
+    // 보호자 홈 화면으로 이동
+    private fun moveToGuardianHome() {
+
+        val intent = Intent(
+            this,
+            GuardianHomeActivity::class.java
+        )
+
+        intent.flags =
+            Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_CLEAR_TASK
+
+        startActivity(intent)
+        finish()
     }
 
     // dp 변환 함수
@@ -219,7 +446,6 @@ class LoginActivity : AppCompatActivity() {
     // 최초 로그인 사용자에게 출생 연도 입력받기
     private fun showBirthYearDialog(userId: String) {
 
-        // 출생 연도 입력창
         val input = EditText(this).apply {
             hint = "예: 2002"
             inputType = InputType.TYPE_CLASS_NUMBER
@@ -264,7 +490,6 @@ class LoginActivity : AppCompatActivity() {
             .setPositiveButton("등록", null)
             .setNegativeButton("취소") { _, _ ->
 
-                // 입력 취소 시 로그아웃
                 auth.signOut()
 
                 Toast.makeText(
@@ -285,11 +510,15 @@ class LoginActivity : AppCompatActivity() {
                 )
             )
 
-            titleView?.setTextColor(Color.parseColor("#172B4D"))
+            titleView?.setTextColor(
+                Color.parseColor("#172B4D")
+            )
 
             dialog.findViewById<TextView>(
                 android.R.id.message
-            )?.setTextColor(Color.parseColor("#333333"))
+            )?.setTextColor(
+                Color.parseColor("#333333")
+            )
 
             // 흰색 팝업 배경
             dialog.window?.setBackgroundDrawable(
@@ -301,6 +530,7 @@ class LoginActivity : AppCompatActivity() {
 
             // 등록 버튼 디자인 및 클릭 이벤트
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).apply {
+
                 setTextColor(Color.parseColor("#172B4D"))
                 textSize = 16f
                 typeface = Typeface.DEFAULT_BOLD
@@ -333,7 +563,6 @@ class LoginActivity : AppCompatActivity() {
                         return@setOnClickListener
                     }
 
-                    // Firestore에 저장
                     saveUserProfile(userId, birthYear)
 
                     dialog.dismiss()
@@ -351,7 +580,10 @@ class LoginActivity : AppCompatActivity() {
     }
 
     // 사용자 이름과 출생 연도를 Firestore에 저장
-    private fun saveUserProfile(userId: String, birthYear: Int) {
+    private fun saveUserProfile(
+        userId: String,
+        birthYear: Int
+    ) {
 
         val currentUser = auth.currentUser ?: return
 
@@ -380,7 +612,11 @@ class LoginActivity : AppCompatActivity() {
                     Toast.LENGTH_SHORT
                 ).show()
 
-                moveToHome()
+                CareMateWorkerApi.registerCurrentPushToken()
+
+                requestNotificationPermission {
+                    moveToHome()
+                }
             }
             .addOnFailureListener { e ->
 
@@ -396,15 +632,16 @@ class LoginActivity : AppCompatActivity() {
             }
     }
 
-    // 홈 화면으로 이동
+    // 사용자 홈 화면으로 이동
     private fun moveToHome() {
 
         val intent = Intent(
             this,
             HomeActivity::class.java
         ).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
-                    Intent.FLAG_ACTIVITY_CLEAR_TASK
+            flags =
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_CLEAR_TASK
         }
 
         startActivity(intent)

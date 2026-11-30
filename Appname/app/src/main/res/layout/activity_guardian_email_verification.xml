@@ -1,0 +1,167 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#3452B5"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:gravity="center_horizontal"
+        android:padding="28dp">
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
+
+        <!-- CareMate 로고 영역 -->
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:gravity="center"
+            android:layout_marginBottom="32dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="CareMate"
+                android:textSize="36sp"
+                android:textStyle="bold"
+                android:textColor="#FFFFFF"
+                android:letterSpacing="0.04"
+                android:gravity="center" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="당신과 가족을 위한 건강 관리"
+                android:textSize="16sp"
+                android:textColor="#DCE5FF"
+                android:layout_marginTop="5dp" />
+
+        </LinearLayout>
+
+        <!-- 인증 안내 -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="이메일 인증이 필요해요!"
+            android:textSize="23sp"
+            android:textStyle="bold"
+            android:textColor="#FFFFFF"
+            android:gravity="center"
+            android:layout_marginBottom="14dp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="회원가입을 완료하려면 이메일 인증을 진행해 주세요."
+            android:textSize="14sp"
+            android:textColor="#E5EAFF"
+            android:gravity="center"
+            android:lineSpacingExtra="5dp"
+            android:layout_marginBottom="26dp" />
+
+
+        <!-- 이메일 주소 카드 -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:gravity="center"
+            android:background="@drawable/bg_email_card"
+            android:padding="22dp"
+            android:layout_marginBottom="20dp">
+
+            <!-- 이메일 아이콘 + 안내 문구 -->
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center"
+                android:layout_marginBottom="12dp">
+
+                <ImageView
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:src="@drawable/emailaddress"
+                    android:scaleType="fitCenter"
+                    android:contentDescription="이메일 아이콘"
+                    android:layout_marginEnd="7dp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="인증 메일을 보낸 주소"
+                    android:textSize="13sp"
+                    android:textColor="#777777" />
+
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/tvGuardianEmail"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="example@email.com"
+                android:textSize="16sp"
+                android:textStyle="bold"
+                android:textColor="#3452B5"
+                android:gravity="center"
+                android:textIsSelectable="true" />
+
+        </LinearLayout>
+
+
+        <!-- 안내 문구 -->
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="받은 편지함에서 인증 메일을 확인해 주세요. \n 메일이 보이지 않는다면 스팸함도 확인해 주세요."
+            android:textSize="13sp"
+            android:textColor="#E5EAFF"
+            android:gravity="center"
+            android:lineSpacingExtra="5dp"
+            android:layout_marginBottom="28dp" />
+
+        <!-- 인증 확인 버튼 -->
+        <Button
+            android:id="@+id/btnCheckVerification"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:text="이메일 인증 확인"
+            android:textSize="16sp"
+            android:textStyle="bold"
+            android:textColor="#3452B5"
+            android:background="@drawable/bg_email_button_primary"
+            android:backgroundTint="@null"
+            app:backgroundTint="@null"
+            android:stateListAnimator="@null"
+            android:layout_marginBottom="24dp" />
+
+        <!-- 인증 메일 재발송 버튼 -->
+        <Button
+            android:id="@+id/btnResendVerification"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:text="인증 메일 다시 보내기"
+            android:textSize="15sp"
+            android:textStyle="bold"
+            android:textColor="#3452B5"
+            android:background="@drawable/bg_email_button_secondary"
+            android:backgroundTint="@null"
+            app:backgroundTint="@null"
+            android:stateListAnimator="@null" />
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
+
+    </LinearLayout>
+
+</ScrollView>

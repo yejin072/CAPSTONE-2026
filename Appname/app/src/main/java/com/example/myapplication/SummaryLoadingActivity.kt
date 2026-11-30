@@ -4,6 +4,7 @@ package com.example.myapplication
 import android.content.Intent
 import android.os.Bundle
 import android.util.Log
+import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
@@ -124,8 +125,28 @@ class SummaryLoadingActivity : AppCompatActivity() {
         val db = FirebaseFirestore.getInstance()
 
         // 현재 로그인 사용자 UID
-        val userId = FirebaseAuth.getInstance()
-            .currentUser?.uid
+        val userId = FirebaseAuth.getInstance().currentUser?.uid
+
+        if (userId.isNullOrBlank()) {
+            Log.e(
+                "SummaryLoading",
+                "로그인 UID가 없어 상담 기록을 저장할 수 없습니다."
+            )
+
+            Toast.makeText(
+                this,
+                "로그인 정보를 확인할 수 없습니다. 다시 로그인해 주세요.",
+                Toast.LENGTH_LONG
+            ).show()
+
+            moveToResult(
+                analysis = analysis,
+                transcript = transcript,
+                sentAt = sentAt,
+                documentId = null
+            )
+            return
+        }
 
         // 다음 방문 정보는 서버 응답을 그대로 사용
         val followUp = analysis.optJSONObject("follow_up")
@@ -158,7 +179,7 @@ class SummaryLoadingActivity : AppCompatActivity() {
         val summary = analysis.optString("summary", "")
 
         val summaryData = hashMapOf<String, Any>(
-            "userId" to (userId ?: ""),
+            "userId" to userId,
             "visitDate" to SimpleDateFormat(
                 "yyyy-MM-dd",
                 Locale.KOREA

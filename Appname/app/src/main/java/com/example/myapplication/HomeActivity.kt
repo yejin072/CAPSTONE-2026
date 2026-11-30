@@ -903,14 +903,7 @@ class HomeActivity : AppCompatActivity() {
             time
         )
 
-        if (!dailyStatus.isNullOrBlank()) {
-            return dailyStatus.trim().uppercase(Locale.ROOT)
-        }
-
-        val legacyStatus =
-            documentData[makeStatusKey(time)] as? String
-
-        return legacyStatus?.trim()?.uppercase(Locale.ROOT)
+        return dailyStatus?.trim()?.uppercase(Locale.ROOT)
             ?: "EXPECTED"
     }
 
@@ -992,8 +985,7 @@ class HomeActivity : AppCompatActivity() {
         )
 
         val updates = hashMapOf<String, Any>(
-            "dailyStatus" to updatedDailyStatus,
-            makeStatusKey(time) to "SKIPPED"
+            "dailyStatus" to updatedDailyStatus
         )
 
         document.reference.update(updates)
