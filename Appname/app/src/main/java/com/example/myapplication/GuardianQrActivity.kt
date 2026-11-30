@@ -524,7 +524,7 @@ class GuardianQrActivity : AppCompatActivity() {
         )
 
         if (wasCompleted) {
-            showCompletedScreen(showToast = false)
+            checkCompletedConnectionStatus()
             return
         }
 
@@ -570,6 +570,127 @@ class GuardianQrActivity : AppCompatActivity() {
         createButton.isEnabled = false
 
         checkSavedInvitation(savedInviteId)
+    }
+
+    // ----------------------------------------------------
+// 기존 QR 연결 완료 상태 확인
+// ----------------------------------------------------
+
+    private fun checkCompletedConnectionStatus() {
+
+        statusText.text =
+            "현재 보호자 연결 상태를 확인하고 있습니다."
+
+        createButton.visibility = View.GONE
+
+        CareMateWorkerApi.getMyQrConnection(
+            object : CareMateWorkerApi.ApiCallback {
+
+                override fun onSuccess(response: JSONObject) {
+
+                    runOnUiThread {
+
+                        if (isFinishing || isDestroyed) {
+                            return@runOnUiThread
+                        }
+
+                        val connected = response.optBoolean(
+                            "connected",
+                            false
+                        )
+
+                        val status = response.optString("status")
+
+                        // 아직 연결되어 있거나 해제 요청이 진행 중인 경우
+                        if (
+                            connected ||
+                            status == "accepted" ||
+                            status == "disconnect_pending"
+                        ) {
+                            preferences.edit()
+                                .putBoolean(completedKey(), true)
+                                .apply()
+
+                            showCompletedScreen(showToast = false)
+
+                        } else {
+
+                            // 실제 연결이 해제된 경우
+                            resetQrScreenAfterDisconnect()
+                        }
+                    }
+                }
+
+                override fun onError(message: String) {
+
+                    runOnUiThread {
+
+                        if (isFinishing || isDestroyed) {
+                            return@runOnUiThread
+                        }
+
+                        // 서버 확인 실패를 연결 해제로 판단하지 않는다.
+                        showCompletedScreen(showToast = false)
+
+                        statusText.text =
+                            "보호자 연결 상태를 확인하지 못했습니다.\n" +
+                                    "인터넷 연결을 확인한 후 다시 화면에 들어와 주세요."
+                    }
+                }
+            }
+        )
+    }
+
+    // ----------------------------------------------------
+// QR 연결 해제 후 새 인증 화면으로 전환
+// ----------------------------------------------------
+
+    private fun resetQrScreenAfterDisconnect() {
+
+        isCompleted = false
+
+        isCreatingRequest = false
+        isCheckingStatus = false
+        isResponding = false
+        isApprovalDialogShowing = false
+
+        handler.removeCallbacks(countdownRunnable)
+        handler.removeCallbacks(statusCheckRunnable)
+
+        currentInviteId = null
+        expiresAtMillis = 0L
+
+        clearSavedQrInfo()
+
+        preferences.edit()
+            .putBoolean(completedKey(), false)
+            .apply()
+
+        qrContentLayout.visibility = View.VISIBLE
+        completedLayout.visibility = View.GONE
+
+        qrImage.visibility = View.VISIBLE
+        qrImage.setImageBitmap(null)
+
+        codeText.visibility = View.VISIBLE
+        codeText.text = "------"
+
+        countdownText.visibility = View.VISIBLE
+        countdownText.text = ""
+
+        statusText.text =
+            "보호자 연결이 해제되었습니다.\n" +
+                    "새로운 보호자와 연결하려면 인증번호를 생성해 주세요."
+
+        createButton.visibility = View.VISIBLE
+        createButton.text = "인증번호 생성하기"
+        createButton.isEnabled = true
+
+        Toast.makeText(
+            this,
+            "새로운 보호자와 QR 인증을 진행할 수 있습니다.",
+            Toast.LENGTH_LONG
+        ).show()
     }
 
     // ----------------------------------------------------

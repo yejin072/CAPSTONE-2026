@@ -106,8 +106,12 @@ class RateDetailActivity : AppCompatActivity() {
         return formatDate(Date())
     }
 
-    // 최초 기준일은 2026-11-30이다.
-    // 기준일부터 28일씩 나누어 현재 4주 기간을 계산한다.
+    // ---------------------------------------------------------
+    // 현재 28일 통계 기간
+    // 최초 기준일은 2026-11-30
+    // 기준일부터 28일씩 기간을 구분한다.
+    // ---------------------------------------------------------
+
     private fun getCurrentFourWeekRange(): Pair<String, String> {
 
         val anchorDate = LocalDate.of(2026, 11, 30)
@@ -129,7 +133,10 @@ class RateDetailActivity : AppCompatActivity() {
         )
     }
 
-    // 현재 4주 기간을 월요일~일요일 기준의 4개 주차로 나눈다.
+    // ---------------------------------------------------------
+    // 현재 28일 기간을 7일씩 4개 주차로 구분
+    // ---------------------------------------------------------
+
     private fun generateMonthlyWeeks(): List<Pair<String, String>> {
 
         val (periodStart, _) = getCurrentFourWeekRange()
@@ -147,9 +154,12 @@ class RateDetailActivity : AppCompatActivity() {
         }
     }
 
-    // 저장된 scheduleDates 또는 startDate~endDate에서
-    // 통계 기간에 해당하는 날짜를 가져온다.
-    // 미래 날짜도 예정 횟수 집계를 위해 포함한다.
+    // ---------------------------------------------------------
+    // 통계 기간에 해당하는 복약 날짜 가져오기
+    // scheduleDates가 없으면 startDate~endDate 사용
+    // 미래 날짜도 예정 횟수 집계를 위해 포함
+    // ---------------------------------------------------------
+
     private fun getScheduleDates(
         doc: DocumentSnapshot,
         reportStart: String,
@@ -216,14 +226,17 @@ class RateDetailActivity : AppCompatActivity() {
         return result
     }
 
+    // ---------------------------------------------------------
     // 복약 알람 시간 가져오기
+    // 빈 값, 시간 미정 제외 및 중복 제거
+    // ---------------------------------------------------------
+
     private fun getMedicineAlarmTimes(
         doc: DocumentSnapshot
     ): List<String> {
 
         val alarms = (doc.get("alarms") as? List<*>)
-            ?.mapNotNull { it as? String }
-            ?.map { it.trim() }
+            ?.mapNotNull { it?.toString()?.trim() }
             ?.filter {
                 it.isNotBlank() && it != "시간 미정"
             }
@@ -246,7 +259,10 @@ class RateDetailActivity : AppCompatActivity() {
         }
     }
 
+    // ---------------------------------------------------------
     // dailyStatus[날짜][원래 알람 시간] 확인
+    // ---------------------------------------------------------
+
     private fun getDailyStatus(
         doc: DocumentSnapshot,
         date: String,
@@ -262,11 +278,14 @@ class RateDetailActivity : AppCompatActivity() {
         return dateStatus[originalTime]
             ?.toString()
             ?.trim()
-            ?.uppercase(Locale.KOREA)
+            ?.uppercase(Locale.ROOT)
             ?: ""
     }
 
-    // 삭제된 원래 알람 또는 변경된 알람 제외
+    // ---------------------------------------------------------
+    // 삭제된 원래 알람 또는 변경된 알람 확인
+    // ---------------------------------------------------------
+
     private fun isDeletedAlarm(
         doc: DocumentSnapshot,
         date: String,
@@ -290,7 +309,10 @@ class RateDetailActivity : AppCompatActivity() {
                         )
     }
 
+    // ---------------------------------------------------------
     // 초기 주간 통계 목록 생성
+    // ---------------------------------------------------------
+
     private fun createEmptyWeeklyList(
         weeks: List<Pair<String, String>>
     ): ArrayList<HashMap<String, Any>> {
@@ -312,7 +334,10 @@ class RateDetailActivity : AppCompatActivity() {
         return result
     }
 
+    // ---------------------------------------------------------
     // 복약률 계산
+    // ---------------------------------------------------------
+
     private fun calculateRateFromSchedules() {
 
         val userId = auth.currentUser?.uid ?: run {
@@ -323,16 +348,8 @@ class RateDetailActivity : AppCompatActivity() {
         val weeks = generateMonthlyWeeks()
         val today = todayString()
 
-        // 현재 4주 전체 기간
+        // 현재 28일 전체 기간
         val (periodStart, periodEnd) = getCurrentFourWeekRange()
-
-        // 전체 복약률 계산 범위
-        val monthlyRangeStart = periodStart
-        val monthlyRangeEnd = periodEnd
-
-        // 주간 통계도 동일한 4주 기간 사용
-        val weeklyRangeStart = periodStart
-        val weeklyRangeEnd = periodEnd
 
         val weeklyScheduled = MutableList(4) { 0 }
         val weeklyTaken = MutableList(4) { 0 }
@@ -355,10 +372,12 @@ class RateDetailActivity : AppCompatActivity() {
                         continue
                     }
 
-                    // 병원 일정은 복약률에서 제외
-                    val type = doc.getString("type") ?: ""
+                    // medicine과 약 유형 모두 허용
+                    val type = doc.getString("type")
+                        ?.trim()
+                        ?.lowercase(Locale.ROOT)
 
-                    if (!type.equals("medicine", ignoreCase = true)) {
+                    if (type != "medicine" && type != "약") {
                         continue
                     }
 
@@ -368,11 +387,11 @@ class RateDetailActivity : AppCompatActivity() {
                         continue
                     }
 
-                    // 현재 4주 기간에 해당하는 복약 날짜 가져오기
+                    // 현재 28일 기간의 복약 날짜
                     val dates = getScheduleDates(
                         doc = doc,
-                        reportStart = weeklyRangeStart,
-                        reportEnd = weeklyRangeEnd
+                        reportStart = periodStart,
+                        reportEnd = periodEnd
                     )
 
                     for (date in dates) {
@@ -383,7 +402,7 @@ class RateDetailActivity : AppCompatActivity() {
 
                         for (originalTime in alarms) {
 
-                            // 삭제된 알람 제외
+                            // 삭제된 알람은 집계하지 않음
                             if (isDeletedAlarm(doc, date, originalTime)) {
                                 continue
                             }
@@ -394,33 +413,24 @@ class RateDetailActivity : AppCompatActivity() {
                                 originalTime
                             )
 
-                            // 삭제되었거나 지연된 알람 제외
-                            if (
-                                status == "DELETED" ||
-                                status == "DELAYED"
-                            ) {
+                            // DELETED만 제외
+                            // DELAYED는 예정 횟수에 포함하고 완료에는 포함하지 않음
+                            if (status == "DELETED") {
                                 continue
                             }
 
-                            // 1. 전체 4주 복약률 집계
+                            // 전체 28일 예정 횟수
+                            monthlyScheduled++
+
+                            // 오늘까지 실제 완료된 알람만 완료 횟수에 포함
                             if (
-                                date >= monthlyRangeStart &&
-                                date <= monthlyRangeEnd
+                                date <= today &&
+                                status == "COMPLETED"
                             ) {
-
-                                // 미래 예정 알람도 분모에 포함
-                                monthlyScheduled++
-
-                                // 오늘까지 실제 완료된 알람만 분자에 포함
-                                if (
-                                    date <= today &&
-                                    status == "COMPLETED"
-                                ) {
-                                    monthlyTaken++
-                                }
+                                monthlyTaken++
                             }
 
-                            // 2. 주간 복약률 집계
+                            // 주차별 통계
                             if (weekIndex != -1) {
 
                                 weeklyScheduled[weekIndex]++
@@ -443,7 +453,10 @@ class RateDetailActivity : AppCompatActivity() {
                     }
                 }
 
-                // 전체 4주 달성률 계산
+                // -------------------------------------------------
+                // 전체 28일 복약률
+                // -------------------------------------------------
+
                 val monthlyRate = if (monthlyScheduled > 0) {
                     monthlyTaken.toDouble() /
                             monthlyScheduled.toDouble() * 100.0
@@ -456,7 +469,10 @@ class RateDetailActivity : AppCompatActivity() {
 
                 val firestoreWeeklyStats = hashMapOf<String, Any>()
 
-                // 주차별 달성률 계산
+                // -------------------------------------------------
+                // 주차별 복약률
+                // -------------------------------------------------
+
                 for (index in weeks.indices) {
 
                     val weekScheduled = weeklyScheduled[index]
@@ -498,7 +514,10 @@ class RateDetailActivity : AppCompatActivity() {
                     return@addOnSuccessListener
                 }
 
+                // -------------------------------------------------
                 // 화면에 복약률 표시
+                // -------------------------------------------------
+
                 displayRate(monthlyRate, finalWeeklyList)
 
                 val monthlyRateInt = monthlyRate
@@ -507,12 +526,15 @@ class RateDetailActivity : AppCompatActivity() {
 
                 Log.d(
                     "RateDebug",
-                    "4주 전체 결과: 기간=$monthlyRangeStart~$monthlyRangeEnd, " +
+                    "4주 전체 결과: 기간=$periodStart~$periodEnd, " +
                             "예정=$monthlyScheduled, 완료=$monthlyTaken, " +
                             "달성률=$monthlyRateInt%"
                 )
 
-                // Firestore 저장 데이터
+                // -------------------------------------------------
+                // Firestore 저장
+                // -------------------------------------------------
+
                 val rateData = hashMapOf<String, Any>(
                     "userId" to userId,
                     "monthlyScheduled" to monthlyScheduled,
@@ -548,7 +570,10 @@ class RateDetailActivity : AppCompatActivity() {
             }
     }
 
+    // ---------------------------------------------------------
     // 전체 복약률 표시
+    // ---------------------------------------------------------
+
     private fun displayRate(
         monthlyRate: Double,
         weeklyList: ArrayList<HashMap<String, Any>>
@@ -573,7 +598,10 @@ class RateDetailActivity : AppCompatActivity() {
         buildWeeklyBarCharts(weeklyList)
     }
 
+    // ---------------------------------------------------------
     // 주간 복약률 막대 차트 생성
+    // ---------------------------------------------------------
+
     private fun buildWeeklyBarCharts(
         weeklyList: ArrayList<HashMap<String, Any>>
     ) {

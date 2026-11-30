@@ -30,6 +30,8 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 
 class GuardianHomeActivity : Activity() {
 
@@ -1405,8 +1407,8 @@ class GuardianHomeActivity : Activity() {
     }
 
     // ---------------------------------------------------------
-    // 일정 데이터로 화면 갱신
-    // ---------------------------------------------------------
+// 일정 데이터로 화면 갱신
+// ---------------------------------------------------------
 
     private fun renderScheduleData(
         documents: List<DocumentSnapshot>
@@ -1429,22 +1431,36 @@ class GuardianHomeActivity : Activity() {
 
         showHospitalList(hospitalVisits)
 
-        val monday = getMondayOfThisWeek()
+        // 기존 달력 월 기준 대신 현재 28일 기간 사용
+        val (periodStart, periodEnd) = getCurrentFourWeekRange()
+
+        // 주간 화면은 현재 28일 기간 중 오늘이 속한 7일 구간으로 계산
+        val todayDate = LocalDate.now()
+        val startDate = LocalDate.parse(periodStart)
+
+        val weekIndex = (
+                ChronoUnit.DAYS.between(startDate, todayDate) / 7L
+                ).toInt().coerceIn(0, 3)
+
+        val weeklyStart = startDate.plusDays(weekIndex * 7L)
+        val weeklyEnd = minOf(
+            weeklyStart.plusDays(6),
+            todayDate
+        )
 
         val weeklyResult = calculateAdherence(
             documents,
-            monday,
-            today
+            weeklyStart.toString(),
+            weeklyEnd.toString()
         )
 
         updateWeeklyRateUI(weeklyResult)
 
-        val monthStart = getFirstDayOfThisMonth()
-
+        // 월간 화면은 현재 28일 전체 기간으로 계산
         val monthlyResult = calculateAdherence(
             documents,
-            monthStart,
-            today
+            periodStart,
+            periodEnd
         )
 
         updateMonthlyRateUI(
@@ -1626,8 +1642,8 @@ class GuardianHomeActivity : Activity() {
     }
 
     // ---------------------------------------------------------
-    // 복약 알람 시간 가져오기
-    // ---------------------------------------------------------
+// 복약 알람 시간 가져오기
+// ---------------------------------------------------------
 
     private fun getAlarmTimes(
         document: DocumentSnapshot
@@ -1636,15 +1652,30 @@ class GuardianHomeActivity : Activity() {
         val alarms = document.get("alarms") as? List<*>
 
         if (!alarms.isNullOrEmpty()) {
-            return alarms
-                .mapNotNull { it?.toString() }
-                .filter { it.isNotBlank() }
+
+            val validAlarms = alarms
+                .mapNotNull { it?.toString()?.trim() }
+                .filter {
+                    it.isNotBlank() && it != "시간 미정"
+                }
+                .distinct()
+
+            if (validAlarms.isNotEmpty()) {
+                return validAlarms
+            }
         }
 
-        return listOfNotNull(
-            document.getString("scheduleTime")
-                ?.takeIf { it.isNotBlank() }
-        )
+        val scheduleTime = document.getString("scheduleTime")
+            ?.trim()
+
+        return if (
+            !scheduleTime.isNullOrBlank() &&
+            scheduleTime != "시간 미정"
+        ) {
+            listOf(scheduleTime)
+        } else {
+            emptyList()
+        }
     }
 
     // ---------------------------------------------------------
@@ -1721,36 +1752,33 @@ class GuardianHomeActivity : Activity() {
     }
 
     // ---------------------------------------------------------
-    // 주간 시작일
+    // 현재 28일 통계 기간
     // ---------------------------------------------------------
 
-    private fun getMondayOfThisWeek(): String {
+    private fun getCurrentFourWeekRange(): Pair<String, String> {
 
-        val calendar = Calendar.getInstance()
+        val anchorDate = LocalDate.of(2026, 11, 30)
+        val today = LocalDate.now()
 
-        val dayOfWeek = calendar.get(Calendar.DAY_OF_WEEK)
-        val diff = (dayOfWeek + 5) % 7
+        val daysFromAnchor = ChronoUnit.DAYS.between(
+            anchorDate,
+            today
+        )
 
-        calendar.add(Calendar.DAY_OF_MONTH, -diff)
+        val periodIndex = Math.floorDiv(daysFromAnchor, 28L)
 
-        return dateFormat.format(calendar.time)
+        val periodStart = anchorDate.plusDays(periodIndex * 28L)
+        val periodEnd = periodStart.plusDays(27)
+
+        return Pair(
+            periodStart.toString(),
+            periodEnd.toString()
+        )
     }
 
     // ---------------------------------------------------------
-    // 월간 시작일
-    // ---------------------------------------------------------
-
-    private fun getFirstDayOfThisMonth(): String {
-
-        val calendar = Calendar.getInstance()
-        calendar.set(Calendar.DAY_OF_MONTH, 1)
-
-        return dateFormat.format(calendar.time)
-    }
-
-    // ---------------------------------------------------------
-    // 주간 / 월간 복약 이행률 계산
-    // ---------------------------------------------------------
+// 주간 / 28일 복약 이행률 계산
+// ---------------------------------------------------------
 
     private fun calculateAdherence(
         documents: List<DocumentSnapshot>,
@@ -1770,6 +1798,8 @@ class GuardianHomeActivity : Activity() {
             Log.e(TAG, "이행률 시작 날짜 파싱 실패: $startDate", e)
             return AdherenceResult(0, 0)
         }
+
+        val today = dateFormat.format(Date())
 
         while (dateFormat.format(calendar.time) <= endDate) {
 
@@ -1809,6 +1839,7 @@ class GuardianHomeActivity : Activity() {
                         dayOverrides?.get(alarmTime)?.toString()
                             ?: alarmTime
 
+                    // 삭제된 원래 알람 또는 변경된 알람 제외
                     if (
                         alarmTime in dayDeleted ||
                         changedTime in dayDeleted
@@ -1819,18 +1850,22 @@ class GuardianHomeActivity : Activity() {
                     val status = (
                             dayStatus?.get(alarmTime)?.toString()
                                 ?: "EXPECTED"
-                            ).uppercase(Locale.ROOT)
+                            ).trim().uppercase(Locale.ROOT)
 
-                    if (
-                        status == "DELETED" ||
-                        status == "DELAYED"
-                    ) {
+                    // 삭제된 알람만 제외
+                    // DELAYED는 예정 횟수에 포함
+                    if (status == "DELETED") {
                         continue
                     }
 
+                    // 예정 횟수
                     totalScheduled++
 
-                    if (status in COMPLETED_STATUSES) {
+                    // 오늘까지의 COMPLETED 기록만 완료 횟수에 포함
+                    if (
+                        targetDate <= today &&
+                        status == "COMPLETED"
+                    ) {
                         totalTaken++
                     }
                 }
