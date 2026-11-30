@@ -114,163 +114,148 @@
                 android:textSize="21sp"
                 android:layout_marginBottom="6dp" />
 
-            <!-- 좌우 스크롤 안내 -->
+            <!-- 일정 안내 -->
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="화면을 좌우로 이동하여 복약 일정 및 내원 일정을 확인하실 수 있습니다"
+                android:text="아래 버튼을 눌러 복약 일정과 내원 일정을 확인하세요."
                 android:textColor="#78909C"
                 android:textSize="12sp"
-                android:layout_marginBottom="14dp" />
+                android:layout_marginBottom="12dp" />
 
-            <!-- 좌우 스크롤 가능한 건강 일정 -->
-            <HorizontalScrollView
-                android:id="@+id/healthScheduleScroll"
+            <!-- 일정 선택 버튼 -->
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:scrollbars="none"
-                android:fillViewport="false"
+                android:orientation="horizontal"
+                android:gravity="center"
+                android:layout_marginBottom="10dp">
+
+                <Button
+                    android:id="@+id/btnMedicineSchedule"
+                    android:layout_width="0dp"
+                    android:layout_height="48dp"
+                    android:layout_weight="1"
+                    android:text="복약 일정"
+                    android:textSize="14sp"
+                    android:textStyle="bold"
+                    android:textColor="#FFFFFF"
+                    android:backgroundTint="#3452B5" />
+
+                <Button
+                    android:id="@+id/btnHospitalSchedule"
+                    android:layout_width="0dp"
+                    android:layout_height="48dp"
+                    android:layout_weight="1"
+                    android:layout_marginStart="10dp"
+                    android:text="내원 일정"
+                    android:textSize="14sp"
+                    android:textStyle="bold"
+                    android:textColor="#3452B5"
+                    android:backgroundTint="#E1E7FA" />
+
+            </LinearLayout>
+
+            <!-- 일정 카드 표시 영역 -->
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="260dp"
                 android:layout_marginBottom="24dp">
 
+                <!-- 복약 일정 카드 -->
                 <LinearLayout
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:orientation="horizontal">
+                    android:id="@+id/healthMedicineCard"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:orientation="vertical"
+                    android:padding="14dp"
+                    android:background="#E9EDF9">
 
-                    <!-- 복약 일정 카드 -->
-                    <LinearLayout
-                        android:layout_width="340dp"
-                        android:layout_height="260dp"
-                        android:orientation="vertical"
-                        android:padding="14dp"
-                        android:background="#E9EDF9">
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="복약 일정"
+                        android:textSize="18sp"
+                        android:textStyle="bold"
+                        android:textColor="#26345E"
+                        android:layout_marginBottom="10dp" />
 
-                        <TextView
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:text="복약 일정"
-                            android:textSize="18sp"
-                            android:textStyle="bold"
-                            android:textColor="#26345E"
-                            android:layout_marginBottom="10dp" />
+                    <ScrollView
+                        android:id="@+id/medicineScrollView"
+                        android:layout_width="match_parent"
+                        android:layout_height="0dp"
+                        android:layout_weight="1"
+                        android:fillViewport="true"
+                        android:scrollbars="vertical"
+                        android:nestedScrollingEnabled="false">
 
-                        <ScrollView
-                            android:id="@+id/medicineScrollView"
-                            android:layout_width="match_parent"
-                            android:layout_height="0dp"
-                            android:layout_weight="1"
-                            android:fillViewport="true"
-                            android:scrollbars="vertical"
-                            android:overScrollMode="ifContentScrolls"
-                            android:nestedScrollingEnabled="false">
-
-                            <LinearLayout
-                                android:id="@+id/medicineList"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:orientation="vertical" />
-
-                        </ScrollView>
-
-                        <!-- 세로 스크롤 안내 -->
                         <LinearLayout
+                            android:id="@+id/medicineList"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:orientation="horizontal"
-                            android:gravity="center"
-                            android:layout_marginTop="8dp">
+                            android:orientation="vertical" />
 
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="▲\n▼"
-                                android:textColor="#3452B5"
-                                android:textSize="6sp"
-                                android:gravity="center"
-                                android:lineSpacingExtra="-3dp"
-                                android:contentDescription="위아래 방향" />
+                    </ScrollView>
 
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="위아래로 움직여 전체 일정을 확인하세요"
-                                android:textColor="#3452B5"
-                                android:textSize="12sp"
-                                android:layout_marginStart="6dp" />
-
-                        </LinearLayout>
-
-                    </LinearLayout>
-
-                    <!-- 내원 일정 카드 -->
-                    <LinearLayout
-                        android:layout_width="340dp"
-                        android:layout_height="260dp"
-                        android:orientation="vertical"
-                        android:padding="14dp"
-                        android:background="#E9EDF9"
-                        android:layout_marginStart="12dp">
-
-                        <TextView
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:text="내원 일정"
-                            android:textSize="18sp"
-                            android:textStyle="bold"
-                            android:textColor="#26345E"
-                            android:layout_marginBottom="10dp" />
-
-                        <ScrollView
-                            android:id="@+id/hospitalScrollView"
-                            android:layout_width="match_parent"
-                            android:layout_height="0dp"
-                            android:layout_weight="1"
-                            android:fillViewport="true"
-                            android:scrollbars="vertical"
-                            android:overScrollMode="ifContentScrolls"
-                            android:nestedScrollingEnabled="false">
-
-                            <LinearLayout
-                                android:id="@+id/hospitalList"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:orientation="vertical" />
-
-                        </ScrollView>
-
-                        <!-- 세로 스크롤 안내 -->
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:orientation="horizontal"
-                            android:gravity="center"
-                            android:layout_marginTop="8dp">
-
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="▲\n▼"
-                                android:textColor="#3452B5"
-                                android:textSize="6sp"
-                                android:gravity="center"
-                                android:lineSpacingExtra="-3dp"
-                                android:contentDescription="위아래 방향" />
-
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="위아래로 움직여 전체 일정을 확인하세요"
-                                android:textColor="#3452B5"
-                                android:textSize="12sp"
-                                android:layout_marginStart="6dp" />
-
-                        </LinearLayout>
-
-                    </LinearLayout>
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="위아래로 움직여 전체 일정을 확인하세요."
+                        android:textColor="#3452B5"
+                        android:textSize="12sp"
+                        android:gravity="center"
+                        android:layout_marginTop="8dp" />
 
                 </LinearLayout>
 
-            </HorizontalScrollView>
+                <!-- 내원 일정 카드 -->
+                <LinearLayout
+                    android:id="@+id/healthHospitalCard"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:orientation="vertical"
+                    android:padding="14dp"
+                    android:background="#E9EDF9"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="내원 일정"
+                        android:textSize="18sp"
+                        android:textStyle="bold"
+                        android:textColor="#26345E"
+                        android:layout_marginBottom="10dp" />
+
+                    <ScrollView
+                        android:id="@+id/hospitalScrollView"
+                        android:layout_width="match_parent"
+                        android:layout_height="0dp"
+                        android:layout_weight="1"
+                        android:fillViewport="true"
+                        android:scrollbars="vertical"
+                        android:nestedScrollingEnabled="false">
+
+                        <LinearLayout
+                            android:id="@+id/hospitalList"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical" />
+
+                    </ScrollView>
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="위아래로 움직여 전체 일정을 확인하세요."
+                        android:textColor="#3452B5"
+                        android:textSize="12sp"
+                        android:gravity="center"
+                        android:layout_marginTop="8dp" />
+
+                </LinearLayout>
+
+            </FrameLayout>
 
             <!-- 오늘 복용 시간 전 -->
             <LinearLayout

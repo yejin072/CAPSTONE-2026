@@ -154,7 +154,8 @@ class GuardianHomeActivity : Activity() {
 
         setContentView(R.layout.activity_guardian_home)
 
-        setupScheduleScrolling()
+        setupHealthScheduleNavigation()
+
         setupGuardianQrButton()
         setupLogoutButton()
 
@@ -268,6 +269,76 @@ class GuardianHomeActivity : Activity() {
     }
 
     // ---------------------------------------------------------
+// 건강 일정 버튼 전환
+// ---------------------------------------------------------
+
+    private fun setupHealthScheduleNavigation() {
+
+        val medicineButton =
+            findViewById<Button>(R.id.btnMedicineSchedule)
+
+        val hospitalButton =
+            findViewById<Button>(R.id.btnHospitalSchedule)
+
+        val medicineCard =
+            findViewById<LinearLayout>(R.id.healthMedicineCard)
+
+        val hospitalCard =
+            findViewById<LinearLayout>(R.id.healthHospitalCard)
+
+        val selectedColor = Color.parseColor("#3452B5")
+        val unselectedColor = Color.parseColor("#E1E7FA")
+
+        // 복약 일정 선택
+        medicineButton.setOnClickListener {
+
+            medicineCard.visibility = View.VISIBLE
+            hospitalCard.visibility = View.GONE
+
+            medicineButton.backgroundTintList =
+                ColorStateList.valueOf(selectedColor)
+
+            medicineButton.setTextColor(Color.WHITE)
+
+            hospitalButton.backgroundTintList =
+                ColorStateList.valueOf(unselectedColor)
+
+            hospitalButton.setTextColor(selectedColor)
+        }
+
+        // 내원 일정 선택
+        hospitalButton.setOnClickListener {
+
+            medicineCard.visibility = View.GONE
+            hospitalCard.visibility = View.VISIBLE
+
+            hospitalButton.backgroundTintList =
+                ColorStateList.valueOf(selectedColor)
+
+            hospitalButton.setTextColor(Color.WHITE)
+
+            medicineButton.backgroundTintList =
+                ColorStateList.valueOf(unselectedColor)
+
+            medicineButton.setTextColor(selectedColor)
+        }
+
+        // 처음 화면은 복약 일정으로 표시
+        medicineCard.visibility = View.VISIBLE
+        hospitalCard.visibility = View.GONE
+
+        medicineButton.backgroundTintList =
+            ColorStateList.valueOf(selectedColor)
+
+        medicineButton.setTextColor(Color.WHITE)
+
+        hospitalButton.backgroundTintList =
+            ColorStateList.valueOf(unselectedColor)
+
+        hospitalButton.setTextColor(selectedColor)
+    }
+
+    // ---------------------------------------------------------
     // 리스너 정리
     // ---------------------------------------------------------
 
@@ -295,8 +366,9 @@ class GuardianHomeActivity : Activity() {
         }
 
         val currentUid = guardian.uid
+        val guardianChanged = guardianUid != currentUid
 
-        if (guardianUid != currentUid) {
+        if (guardianChanged) {
             removeConnectionListeners()
 
             displayedDisconnectRequestIds.clear()
@@ -310,23 +382,24 @@ class GuardianHomeActivity : Activity() {
 
             activeIdRequestDialog?.dismiss()
             activeIdRequestDialog = null
+
+            // 계정이 바뀐 경우에만 화면을 초기화합니다.
+            clearScheduleUI()
+
+            findViewById<TextView>(R.id.userName)?.text =
+                "연결 정보를 확인하고 있습니다."
+
+            findViewById<TextView>(R.id.connectionStatusText)?.text =
+                "연결 정보 확인 중..."
+
+            findViewById<TextView>(R.id.connectionDetailText)?.text =
+                "보호자 계정을 확인하고 있습니다."
         }
 
         guardianUid = currentUid
 
         connectionRequestInProgress = false
         idRequestLoadInProgress = false
-
-        clearScheduleUI()
-
-        findViewById<TextView>(R.id.userName)?.text =
-            "연결 정보를 확인하고 있습니다."
-
-        findViewById<TextView>(R.id.connectionStatusText)?.text =
-            "연결 정보 확인 중..."
-
-        findViewById<TextView>(R.id.connectionDetailText)?.text =
-            "보호자 계정을 확인하고 있습니다."
 
         Log.d(TAG, "보호자 연결 조회 시작")
         Log.d(TAG, "보호자 UID: $currentUid")
@@ -1309,7 +1382,7 @@ class GuardianHomeActivity : Activity() {
         Log.d(TAG, "연결된 사용자 이름: $patientName")
         Log.d(TAG, "연결 방식: $activeConnectionSource")
 
-        if (isDifferentPatient) {
+        if (isDifferentPatient || scheduleDataListener == null) {
 
             scheduleDataListener?.remove()
             scheduleDataListener = null
@@ -1443,10 +1516,7 @@ class GuardianHomeActivity : Activity() {
                 ).toInt().coerceIn(0, 3)
 
         val weeklyStart = startDate.plusDays(weekIndex * 7L)
-        val weeklyEnd = minOf(
-            weeklyStart.plusDays(6),
-            todayDate
-        )
+        val weeklyEnd = weeklyStart.plusDays(6)
 
         val weeklyResult = calculateAdherence(
             documents,
@@ -1567,28 +1637,33 @@ class GuardianHomeActivity : Activity() {
             val scheduleDates =
                 document.get("scheduleDates") as? List<*>
 
-            val visitDates =
-                if (!scheduleDates.isNullOrEmpty()) {
-                    scheduleDates.mapNotNull {
-                        normalizeDate(it?.toString())
-                    }
-                } else {
-                    listOfNotNull(
-                        normalizeDate(
-                            document.getString("scheduleDate")
-                                ?: document.getString("startDate")
-                        )
-                    )
+            val visitDates = if (!scheduleDates.isNullOrEmpty()) {
+
+                scheduleDates.mapNotNull {
+                    normalizeDate(it)
                 }
+
+            } else {
+
+                listOfNotNull(
+                    normalizeDate(document.get("scheduleDate")),
+                    normalizeDate(document.get("startDate")),
+                    normalizeDate(document.get("visitDate")),
+                    normalizeDate(document.get("date"))
+                )
+            }
 
             val futureDates = visitDates
                 .filter { it >= today }
                 .distinct()
+                .sorted()
 
             if (futureDates.isEmpty()) continue
 
             val visitName =
-                document.getString("title") ?: "병원 방문"
+                document.getString("title")
+                    ?: document.getString("name")
+                    ?: "병원 방문"
 
             val visitTime =
                 document.getString("scheduleTime")
@@ -1605,6 +1680,11 @@ class GuardianHomeActivity : Activity() {
                     )
                 )
             }
+
+            Log.d(
+                TAG,
+                "내원 일정 확인: ${document.id}, 날짜=$futureDates, 유형=${document.get("type")}"
+            )
         }
 
         return visits.sortedWith(
@@ -1635,15 +1715,22 @@ class GuardianHomeActivity : Activity() {
         val type = document.getString("type")
             ?.trim()
             ?.lowercase(Locale.ROOT)
+            ?.replace(" ", "")
 
-        return type == "hospital" ||
-                type == "병원" ||
-                type == "hospitalvisit"
+        return type in setOf(
+            "hospital",
+            "병원",
+            "hospitalvisit",
+            "hospital_visit",
+            "내원",
+            "내원일정",
+            "병원일정"
+        )
     }
 
     // ---------------------------------------------------------
-// 복약 알람 시간 가져오기
-// ---------------------------------------------------------
+    // 복약 알람 시간 가져오기
+    // ---------------------------------------------------------
 
     private fun getAlarmTimes(
         document: DocumentSnapshot
@@ -1712,9 +1799,48 @@ class GuardianHomeActivity : Activity() {
     // 날짜 처리
     // ---------------------------------------------------------
 
-    private fun normalizeDate(value: String?): String? {
-        if (value.isNullOrBlank()) return null
-        return value.trim().take(10)
+    private fun normalizeDate(value: Any?): String? {
+
+        if (value == null) return null
+
+        val date: Date? = when (value) {
+
+            is Date -> value
+
+            is com.google.firebase.Timestamp -> value.toDate()
+
+            else -> {
+                val text = value.toString().trim()
+
+                if (text.isBlank()) return null
+
+                val normalized = text.take(10)
+                    .replace(".", "-")
+                    .replace("/", "-")
+
+                val patterns = listOf(
+                    "yyyy-MM-dd",
+                    "yyyy-M-d"
+                )
+
+                patterns.firstNotNullOfOrNull { pattern ->
+
+                    try {
+                        SimpleDateFormat(
+                            pattern,
+                            Locale.KOREA
+                        ).apply {
+                            isLenient = false
+                        }.parse(normalized)
+
+                    } catch (e: Exception) {
+                        null
+                    }
+                }
+            }
+        }
+
+        return date?.let { dateFormat.format(it) }
     }
 
     private fun isDateInRange(
@@ -1738,17 +1864,23 @@ class GuardianHomeActivity : Activity() {
             document.get("scheduleDates") as? List<*>
 
         if (!scheduleDates.isNullOrEmpty()) {
+
             return scheduleDates.any {
-                normalizeDate(it?.toString()) == targetDate
+                normalizeDate(it) == targetDate
             }
         }
 
-        return isDateInRange(
-            document.getString("startDate")
-                ?: document.getString("scheduleDate"),
-            document.getString("endDate"),
-            targetDate
-        )
+        val startDate = normalizeDate(
+            document.get("startDate")
+                ?: document.get("scheduleDate")
+        ) ?: return false
+
+        val endDate = normalizeDate(
+            document.get("endDate")
+        ) ?: startDate
+
+        return targetDate >= startDate &&
+                targetDate <= endDate
     }
 
     // ---------------------------------------------------------
@@ -1864,7 +1996,7 @@ class GuardianHomeActivity : Activity() {
                     // 오늘까지의 COMPLETED 기록만 완료 횟수에 포함
                     if (
                         targetDate <= today &&
-                        status == "COMPLETED"
+                        status in COMPLETED_STATUSES
                     ) {
                         totalTaken++
                     }
@@ -1915,20 +2047,8 @@ class GuardianHomeActivity : Activity() {
         val rateBar = findViewById<ProgressBar>(R.id.weeklyRateBar)
         val detailText = findViewById<TextView>(R.id.weeklyDetailText)
 
-        if (result.scheduled == 0) {
-
-            rateText?.text = "기록 없음"
-            rateText?.setTextColor(Color.GRAY)
-
-            rateBar?.progress = 0
-            rateBar?.progressTintList =
-                ColorStateList.valueOf(Color.LTGRAY)
-
-            detailText?.text = "이번 주 복약 기록이 없습니다."
-            return
-        }
-
         rateText?.text = "${result.rate}%"
+
         rateBar?.progress = result.rate
 
         applyAdherenceColor(
@@ -1954,19 +2074,6 @@ class GuardianHomeActivity : Activity() {
         val rateText = findViewById<TextView>(R.id.monthlyRateText)
         val rateBar = findViewById<ProgressBar>(R.id.monthlyRateBar)
         val detailText = findViewById<TextView>(R.id.monthlyDetailText)
-
-        if (scheduled <= 0) {
-
-            rateText?.text = "기록 없음"
-            rateText?.setTextColor(Color.GRAY)
-
-            rateBar?.progress = 0
-            rateBar?.progressTintList =
-                ColorStateList.valueOf(Color.LTGRAY)
-
-            detailText?.text = "이번 달 복약 기록이 없습니다."
-            return
-        }
 
         val safeRate = rate.coerceIn(0, 100)
 
@@ -2392,39 +2499,6 @@ class GuardianHomeActivity : Activity() {
 
             else -> {
                 before?.visibility = View.VISIBLE
-            }
-        }
-    }
-
-    // ---------------------------------------------------------
-    // 복약 및 병원 일정 스크롤 설정
-    // ---------------------------------------------------------
-
-    private fun setupScheduleScrolling() {
-
-        val scrollViews = listOf(
-            findViewById<ScrollView>(R.id.medicineScrollView),
-            findViewById<ScrollView>(R.id.hospitalScrollView)
-        )
-
-        scrollViews.forEach { scrollView ->
-
-            scrollView?.setOnTouchListener { view, event ->
-
-                when (event.action) {
-
-                    MotionEvent.ACTION_DOWN,
-                    MotionEvent.ACTION_MOVE -> {
-                        view.parent.requestDisallowInterceptTouchEvent(true)
-                    }
-
-                    MotionEvent.ACTION_UP,
-                    MotionEvent.ACTION_CANCEL -> {
-                        view.parent.requestDisallowInterceptTouchEvent(false)
-                    }
-                }
-
-                false
             }
         }
     }
