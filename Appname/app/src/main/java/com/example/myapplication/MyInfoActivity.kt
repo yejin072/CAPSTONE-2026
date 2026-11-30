@@ -21,6 +21,8 @@ import java.util.Locale
 import kotlin.math.roundToInt
 import androidx.appcompat.app.AlertDialog
 import java.util.UUID
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 
 class MyInfoActivity : AppCompatActivity() {
 
@@ -214,65 +216,41 @@ class MyInfoActivity : AppCompatActivity() {
             }
     }
 
-    // 이번 달의 완전한 월요일~일요일 주차 생성
-    private fun generateMonthlyWeeks(): List<Pair<String, String>> {
-        val result = mutableListOf<Pair<String, String>>()
+    // 4주 단위 복약률 기간 생성
+// 최초 기준일은 2026-11-30이며, 28일마다 다음 기간으로 이동한다.
+    private fun getCurrentFourWeekRange(): Pair<String, String> {
 
-        val now = Calendar.getInstance()
-        val month = now.get(Calendar.MONTH)
-        val year = now.get(Calendar.YEAR)
+        val anchorDate = LocalDate.of(2026, 11, 30)
+        val today = LocalDate.now()
 
-        val calendar = Calendar.getInstance().apply {
-            set(Calendar.DAY_OF_MONTH, 1)
-        }
+        val daysFromAnchor = ChronoUnit.DAYS.between(anchorDate, today)
+        val periodIndex = Math.floorDiv(daysFromAnchor, 28L)
 
-        while (calendar.get(Calendar.DAY_OF_WEEK) != Calendar.MONDAY) {
-            calendar.add(Calendar.DAY_OF_MONTH, 1)
-        }
-
-        while (
-            calendar.get(Calendar.MONTH) == month &&
-            calendar.get(Calendar.YEAR) == year
-        ) {
-            val start = calendar.clone() as Calendar
-            val end = calendar.clone() as Calendar
-            end.add(Calendar.DAY_OF_MONTH, 6)
-
-            if (
-                end.get(Calendar.MONTH) != month ||
-                end.get(Calendar.YEAR) != year
-            ) {
-                break
-            }
-
-            result.add(
-                Pair(
-                    formatDate(start.time),
-                    formatDate(end.time)
-                )
-            )
-
-            calendar.add(Calendar.DAY_OF_MONTH, 7)
-        }
-
-        return result
-    }
-
-    // 월간 통계 범위: 해당 월 1일~말일
-    private fun getCurrentMonthRange(): Pair<String, String> {
-        val startCalendar = Calendar.getInstance().apply {
-            set(Calendar.DAY_OF_MONTH, 1)
-        }
-
-        val endCalendar = Calendar.getInstance().apply {
-            set(Calendar.DAY_OF_MONTH, 1)
-            set(Calendar.DAY_OF_MONTH, getActualMaximum(Calendar.DAY_OF_MONTH))
-        }
+        val periodStart = anchorDate.plusDays(periodIndex * 28L)
+        val periodEnd = periodStart.plusDays(27)
 
         return Pair(
-            formatDate(startCalendar.time),
-            formatDate(endCalendar.time)
+            periodStart.toString(),
+            periodEnd.toString()
         )
+    }
+
+    // 현재 4주 기간을 월요일~일요일의 4개 주차로 나눈다.
+    private fun generateMonthlyWeeks(): List<Pair<String, String>> {
+
+        val (periodStart, _) = getCurrentFourWeekRange()
+        val startDate = LocalDate.parse(periodStart)
+
+        return (0 until 4).map { index ->
+
+            val weekStart = startDate.plusDays(index * 7L)
+            val weekEnd = weekStart.plusDays(6)
+
+            Pair(
+                weekStart.toString(),
+                weekEnd.toString()
+            )
+        }
     }
 
     // 통계 기간에 해당하는 복약 일정 날짜 가져오기
@@ -678,6 +656,7 @@ class MyInfoActivity : AppCompatActivity() {
 
     // 복약 달성률 계산 및 적용
     private fun calculateAndApplyRate() {
+
         val userId = auth.currentUser?.uid ?: run {
             moveToLogin()
             return
@@ -686,80 +665,115 @@ class MyInfoActivity : AppCompatActivity() {
         val weeks = generateMonthlyWeeks()
         val today = todayString()
 
-        // 월간 통계 범위: 해당 월 1일~말일 전체
-        val (monthStart, monthEnd) = getCurrentMonthRange()
+        // 현재 4주 복약률 기간
+        val (periodStart, periodEnd) = getCurrentFourWeekRange()
 
-        // 주간 통계는 각 주차별로 별도 집계
-        val weeklyScheduled = MutableList(weeks.size) { 0 }
-        val weeklyTaken = MutableList(weeks.size) { 0 }
+        // 전체 4주 예정 및 완료 횟수
+        var monthlyScheduled = 0
+        var monthlyTaken = 0
+
+        // 주차별 예정 및 완료 횟수
+        val weeklyScheduled = MutableList(4) { 0 }
+        val weeklyTaken = MutableList(4) { 0 }
+
+        Log.d(
+            "MyInfoDebug",
+            "4주 복약률 계산 시작: 기간=$periodStart~$periodEnd, 오늘=$today"
+        )
 
         db.collection("medicationsSchedules")
             .whereEqualTo("userId", userId)
             .get()
             .addOnSuccessListener { documents ->
-                if (!isSameUser(userId)) return@addOnSuccessListener
 
-                var monthlyScheduled = 0
-                var monthlyTaken = 0
+                // 조회 도중 계정이 바뀌었으면 중단
+                if (!isSameUser(userId)) {
+                    return@addOnSuccessListener
+                }
 
                 Log.d(
                     "MyInfoDebug",
                     "조회된 일정 수=${documents.size()}, " +
-                            "월간 기간=$monthStart~$monthEnd, 오늘=$today"
+                            "4주 기간=$periodStart~$periodEnd"
                 )
 
                 for (doc in documents) {
-                    if (doc.getString("userId") != userId) continue
 
+                    // 다른 사용자의 일정 제외
+                    if (doc.getString("userId") != userId) {
+                        continue
+                    }
+
+                    // 약 복용 일정만 집계
                     val type = doc.getString("type") ?: ""
+
                     if (!type.equals("medicine", ignoreCase = true)) {
                         continue
                     }
 
+                    // 알람 시간 가져오기
                     val alarms = getMedicineAlarmTimes(doc)
-                    if (alarms.isEmpty()) continue
 
-                    // 월 전체 날짜를 가져오므로 미래 일정도 포함
+                    if (alarms.isEmpty()) {
+                        continue
+                    }
+
+                    // 현재 4주 기간에 해당하는 일정 날짜 가져오기
+                    // 미래 일정도 포함한다.
                     val dates = getScheduleDates(
                         doc = doc,
-                        reportStart = monthStart,
-                        reportEnd = monthEnd
+                        reportStart = periodStart,
+                        reportEnd = periodEnd
                     )
 
                     for (date in dates) {
+
+                        // 해당 날짜가 몇 주차에 속하는지 확인
                         val weekIndex = weeks.indexOfFirst {
                             date >= it.first && date <= it.second
                         }
 
                         for (originalTime in alarms) {
 
+                            // 삭제된 알람 제외
                             if (isDeletedAlarm(doc, date, originalTime)) {
                                 continue
                             }
 
+                            // 날짜별 복약 상태 확인
                             val status = getDailyStatus(
                                 doc,
                                 date,
                                 originalTime
                             )
 
+                            // 삭제 상태 알람 제외
                             if (status == "DELETED") {
                                 continue
                             }
 
-                            // 1. 월간 분모: 해당 월에 예정된 모든 유효 알람
-                            // 미래 날짜도 포함
+                            // ---------------------------------
+                            // 1. 전체 4주 복약률 계산
+                            // ---------------------------------
+
+                            // 미래 날짜도 예정 횟수에 포함
                             monthlyScheduled++
 
-                            // 2. 월간 분자: 오늘까지 실제 완료된 알람만 포함
+                            // 오늘까지 실제 완료된 알람만 완료 횟수에 포함
                             if (date <= today && status == "COMPLETED") {
                                 monthlyTaken++
                             }
 
-                            // 3. 주간 분모와 분자 별도 집계
+                            // ---------------------------------
+                            // 2. 주간 복약률 계산
+                            // ---------------------------------
+
                             if (weekIndex != -1) {
+
+                                // 주간 예정 횟수
                                 weeklyScheduled[weekIndex]++
 
+                                // 주간 완료 횟수
                                 if (date <= today && status == "COMPLETED") {
                                     weeklyTaken[weekIndex]++
                                 }
@@ -775,29 +789,42 @@ class MyInfoActivity : AppCompatActivity() {
                     }
                 }
 
-                // 월간 달성률 = 완료 횟수 / 예정 횟수 * 100
+                // ---------------------------------
+                // 3. 전체 4주 달성률 계산
+                // ---------------------------------
+
                 val monthlyRate = if (monthlyScheduled > 0) {
-                    (monthlyTaken.toDouble() / monthlyScheduled.toDouble() * 100.0)
-                        .roundToInt()
-                        .coerceIn(0, 100)
+
+                    (
+                            monthlyTaken.toDouble() /
+                                    monthlyScheduled.toDouble() * 100.0
+                            ).roundToInt().coerceIn(0, 100)
+
                 } else {
                     0
                 }
 
-                // 주간 통계 데이터 생성
+                // ---------------------------------
+                // 4. 주간 통계 데이터 생성
+                // ---------------------------------
+
                 val weeklyStats = hashMapOf<String, Any>()
 
                 for (index in weeks.indices) {
+
                     val weekScheduled = weeklyScheduled[index]
                     val weekTaken = weeklyTaken[index]
 
                     val weekRate = if (weekScheduled > 0) {
-                        weekTaken.toDouble() / weekScheduled.toDouble() * 100.0
+
+                        weekTaken.toDouble() /
+                                weekScheduled.toDouble() * 100.0
+
                     } else {
                         0.0
                     }
 
-                    weeklyStats["week${index + 1}"] = hashMapOf(
+                    val weeklyData = hashMapOf<String, Any>(
                         "startdate" to weeks[index].first,
                         "enddate" to weeks[index].second,
                         "scheduled" to weekScheduled,
@@ -805,27 +832,40 @@ class MyInfoActivity : AppCompatActivity() {
                         "rate" to weekRate
                     )
 
+                    weeklyStats["week${index + 1}"] = weeklyData
+
                     Log.d(
                         "MyInfoDebug",
-                        "${index + 1}주차: 예정=$weekScheduled, 완료=$weekTaken, " +
+                        "${index + 1}주차: " +
+                                "기간=${weeks[index].first}~${weeks[index].second}, " +
+                                "예정=$weekScheduled, 완료=$weekTaken, " +
                                 "달성률=${weekRate.roundToInt()}%"
                     )
                 }
 
-                if (!isSameUser(userId)) return@addOnSuccessListener
+                // 저장 전 계정 재확인
+                if (!isSameUser(userId)) {
+                    return@addOnSuccessListener
+                }
 
-                // 화면에 월간 달성률 적용
+                // ---------------------------------
+                // 5. 내 정보 화면에 복약률 적용
+                // ---------------------------------
+
                 tvMyInfoRate.text = monthlyRate.toString()
                 progressBarMyInfo.progress = monthlyRate
 
                 Log.d(
                     "MyInfoDebug",
-                    "월간 결과: 기간=$monthStart~$monthEnd, " +
+                    "4주 전체 결과: 기간=$periodStart~$periodEnd, " +
                             "예정=$monthlyScheduled, 완료=$monthlyTaken, " +
                             "달성률=$monthlyRate%"
                 )
 
-                // Firestore에 복약 달성률 저장
+                // ---------------------------------
+                // 6. Firestore에 복약률 저장
+                // ---------------------------------
+
                 val rateData = hashMapOf<String, Any>(
                     "userId" to userId,
                     "monthlyScheduled" to monthlyScheduled,
@@ -839,14 +879,36 @@ class MyInfoActivity : AppCompatActivity() {
                     .document(userId)
                     .set(rateData, SetOptions.merge())
                     .addOnSuccessListener {
-                        Log.d("MyInfoDebug", "달성률 Firestore 저장 성공")
+
+                        if (!isSameUser(userId)) {
+                            return@addOnSuccessListener
+                        }
+
+                        Log.d(
+                            "MyInfoDebug",
+                            "4주 복약률 Firestore 저장 성공"
+                        )
                     }
                     .addOnFailureListener { e ->
-                        Log.e("MyInfoDebug", "달성률 Firestore 저장 실패", e)
+
+                        Log.e(
+                            "MyInfoDebug",
+                            "복약률 Firestore 저장 실패",
+                            e
+                        )
                     }
             }
             .addOnFailureListener { e ->
-                Log.e("MyInfoDebug", "복약 일정 조회 실패", e)
+
+                if (!isSameUser(userId)) {
+                    return@addOnFailureListener
+                }
+
+                Log.e(
+                    "MyInfoDebug",
+                    "복약 일정 조회 실패",
+                    e
+                )
             }
     }
 }
