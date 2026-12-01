@@ -23,7 +23,8 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
-
+import android.graphics.drawable.ColorDrawable
+import com.google.firebase.firestore.SetOptions
 class GuardianSearchActivity : AppCompatActivity() {
 
     companion object {
@@ -519,6 +520,15 @@ class GuardianSearchActivity : AppCompatActivity() {
 
         dialog.setOnShowListener {
 
+            // 다크 모드에서도 팝업 배경은 항상 흰색
+            dialog.window?.setBackgroundDrawable(
+                ColorDrawable(Color.WHITE)
+            )
+
+            dialog.window?.decorView?.setBackgroundColor(
+                Color.WHITE
+            )
+
             val positiveButton =
                 dialog.getButton(AlertDialog.BUTTON_POSITIVE)
 
@@ -590,22 +600,24 @@ class GuardianSearchActivity : AppCompatActivity() {
         val requestRef = db.collection("connectionRequests")
             .document(requestId)
 
+        val connectionRef = db.collection("idconnections")
+            .document(requestId)
+
         val userRef = db.collection("users")
             .document(currentUid)
 
+        // 사용자 본인의 기존 연결 여부만 확인
         val userLockRef = db.collection("qrActiveLinks")
             .document(currentUid)
 
-        val guardianLockRef = db.collection("qrActiveLinks")
-            .document(guardianUid)
 
         db.runTransaction { transaction ->
 
-            // Firestore 트랜잭션은 모든 읽기를 쓰기 전에 수행
+            // 트랜잭션에서 먼저 필요한 문서를 모두 읽음
             val userSnapshot = transaction.get(userRef)
             val requestSnapshot = transaction.get(requestRef)
+            val connectionSnapshot = transaction.get(connectionRef)
             val userLockSnapshot = transaction.get(userLockRef)
-            val guardianLockSnapshot = transaction.get(guardianLockRef)
 
             val userName = userSnapshot.getString("name")
                 ?.trim()
@@ -618,18 +630,50 @@ class GuardianSearchActivity : AppCompatActivity() {
                 )
             }
 
-            if (
-                userLockSnapshot.exists() ||
-                guardianLockSnapshot.exists()
-            ) {
+            // 다른 보호자와 실제 연결 중인지 확인
+            if (userLockSnapshot.exists()) {
                 throw FirebaseFirestoreException(
-                    "이미 다른 사용자 또는 보호자와 연결되어 있습니다. 기존 연결을 해제한 후 다시 시도해 주세요.",
+                    "이미 다른 보호자와 연결되어 있습니다. 기존 연결을 해제한 후 다시 시도해 주세요.",
                     FirebaseFirestoreException.Code.FAILED_PRECONDITION
                 )
             }
 
             val existingStatus = requestSnapshot.getString("status")
+            val connectionStatus = connectionSnapshot.getString("status")
 
+            val connectionSource = connectionSnapshot.getString("source")
+            val connectionUserUid = connectionSnapshot.getString("userUid")
+            val connectionGuardianUid = connectionSnapshot.getString("guardianUid")
+
+            // 실제 연결 문서가 아직 연결 상태라면 재요청 차단
+            when (connectionStatus) {
+                "accepted" -> {
+                    throw FirebaseFirestoreException(
+                        "이미 연결된 보호자입니다.",
+                        FirebaseFirestoreException.Code.ALREADY_EXISTS
+                    )
+                }
+
+                "disconnect_pending" -> {
+                    throw FirebaseFirestoreException(
+                        "현재 연결 해제 처리가 진행 중입니다.",
+                        FirebaseFirestoreException.Code.ALREADY_EXISTS
+                    )
+                }
+
+                "disconnected", null -> {
+                    // 연결 해제 상태 또는 기존 연결 문서가 없는 경우
+                }
+
+                else -> {
+                    throw FirebaseFirestoreException(
+                        "기존 연결 상태를 확인할 수 없습니다.",
+                        FirebaseFirestoreException.Code.FAILED_PRECONDITION
+                    )
+                }
+            }
+
+            // 연결 요청 문서 상태 확인
             when (existingStatus) {
 
                 "pending" -> {
@@ -640,10 +684,19 @@ class GuardianSearchActivity : AppCompatActivity() {
                 }
 
                 "accepted" -> {
-                    throw FirebaseFirestoreException(
-                        "이미 연결된 보호자입니다.",
-                        FirebaseFirestoreException.Code.ALREADY_EXISTS
-                    )
+                    // 요청은 accepted로 남아 있지만
+                    // 실제 연결 문서는 disconnected인 경우에만 재요청 허용
+                    if (
+                        connectionStatus != "disconnected" ||
+                        connectionSource != "id" ||
+                        connectionUserUid != currentUid ||
+                        connectionGuardianUid != guardianUid
+                    ) {
+                        throw FirebaseFirestoreException(
+                            "기존 연결 정보가 일치하지 않습니다. 연결 상태를 확인해 주세요.",
+                            FirebaseFirestoreException.Code.FAILED_PRECONDITION
+                        )
+                    }
                 }
 
                 "disconnect_pending" -> {
@@ -676,7 +729,11 @@ class GuardianSearchActivity : AppCompatActivity() {
                 "updatedAt" to FieldValue.serverTimestamp()
             )
 
-            transaction.set(requestRef, requestData)
+            transaction.set(
+                requestRef,
+                requestData,
+                SetOptions.merge()
+            )
 
             "pending"
 

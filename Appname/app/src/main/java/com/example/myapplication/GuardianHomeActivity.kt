@@ -965,18 +965,144 @@ class GuardianHomeActivity : Activity() {
         userName: String,
         currentGuardianUid: String
     ) {
-
         if (isFinishing || isDestroyed) return
         if (!isCurrentGuardian(currentGuardianUid)) return
-
         if (!displayedIdConnectionRequestIds.add(requestId)) return
 
-        val dialog = AlertDialog.Builder(this)
-            .setTitle("새로운 연결 요청")
-            .setMessage(
-                "${userName}님이 보호자 연결을 요청했습니다.\n\n" +
-                        "요청을 수락하면 해당 사용자의 복약 및 일정 정보를 확인할 수 있습니다."
+        val density = resources.displayMetrics.density
+        fun dp(value: Int): Int = (value * density).toInt()
+
+        // 전체 팝업 영역
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(24), dp(24), dp(24), dp(22))
+            background = GradientDrawable().apply {
+                setColor(Color.WHITE)
+                cornerRadius = dp(22).toFloat()
+            }
+        }
+
+        // 상단 아이콘과 제목
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+
+        val icon = TextView(this).apply {
+            text = "＋"
+            textSize = 30f
+            setTextColor(Color.rgb(52, 82, 181))
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.rgb(232, 238, 255))
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                dp(52),
+                dp(52)
             )
+        }
+
+        val titleArea = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), 0, 0, 0)
+        }
+
+        val title = TextView(this).apply {
+            text = "새로운 연결 요청"
+            textSize = 21f
+            setTextColor(Color.rgb(38, 59, 120))
+            setTypeface(null, Typeface.BOLD)
+        }
+
+        val subtitle = TextView(this).apply {
+            text = "새로운 보호자 연결 요청이 도착했어요."
+            textSize = 13f
+            setTextColor(Color.rgb(115, 125, 145))
+            setPadding(0, dp(5), 0, 0)
+        }
+
+        titleArea.addView(title)
+        titleArea.addView(subtitle)
+
+        header.addView(icon)
+        header.addView(
+            titleArea,
+            LinearLayout.LayoutParams(
+                0,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                1f
+            )
+        )
+
+        container.addView(header)
+
+        // 요청 메시지
+        val requestText = TextView(this).apply {
+            text = "${userName}님이 보호자 연결을 요청했습니다."
+            textSize = 17f
+            setTextColor(Color.rgb(35, 43, 65)) // 진한 네이비
+            setTypeface(null, Typeface.BOLD)
+            setPadding(0, dp(25), 0, dp(16))
+        }
+
+        container.addView(requestText)
+
+        // 연결 후 이용 가능한 정보 카드
+        val infoCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(15), dp(16), dp(15))
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(240, 244, 255))
+                cornerRadius = dp(13).toFloat()
+            }
+        }
+
+        val infoTitle = TextView(this).apply {
+            text = "연결 후 이용할 수 있는 정보"
+            textSize = 14f
+            setTextColor(Color.rgb(52, 82, 181))
+            setTypeface(null, Typeface.BOLD)
+        }
+
+        val medicineText = TextView(this).apply {
+            text = "복약 일정 확인"
+            textSize = 14f
+            setTextColor(Color.rgb(48, 59, 84))
+            setPadding(0, dp(11), 0, 0)
+        }
+
+        val hospitalText = TextView(this).apply {
+            text = "병원 및 내원 일정 확인"
+            textSize = 14f
+            setTextColor(Color.rgb(48, 59, 84))
+            setPadding(0, dp(8), 0, 0)
+        }
+
+        infoCard.addView(infoTitle)
+        infoCard.addView(medicineText)
+        infoCard.addView(hospitalText)
+
+        container.addView(
+            infoCard,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        )
+
+        // 하단 안내
+        val notice = TextView(this).apply {
+            text = "요청을 수락해야 해당 사용자의 정보를 확인할 수 있습니다."
+            textSize = 13f
+            setTextColor(Color.rgb(115, 125, 145))
+            setPadding(0, dp(17), 0, 0)
+        }
+
+        container.addView(notice)
+
+        val dialog = AlertDialog.Builder(this)
+            .setView(container)
             .setNegativeButton("거절", null)
             .setPositiveButton("수락", null)
             .create()
@@ -992,22 +1118,17 @@ class GuardianHomeActivity : Activity() {
         }
 
         dialog.setOnShowListener {
+            dialog.window?.setBackgroundDrawableResource(
+                android.R.color.transparent
+            )
 
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE)
-                ?.apply {
-                    setTextColor(Color.rgb(52, 82, 181))
-                    textSize = 15f
-                    setTypeface(null, Typeface.BOLD)
-                }
+            // 수락 버튼
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.apply {
+                setTextColor(Color.rgb(52, 82, 181))
+                textSize = 15f
+                setTypeface(null, Typeface.BOLD)
 
-            dialog.getButton(AlertDialog.BUTTON_NEGATIVE)
-                ?.apply {
-                    setTextColor(Color.DKGRAY)
-                    textSize = 15f
-                }
-
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE)
-                ?.setOnClickListener {
+                setOnClickListener {
                     respondToIdConnectionRequest(
                         requestId = requestId,
                         decision = "accept",
@@ -1015,9 +1136,14 @@ class GuardianHomeActivity : Activity() {
                         currentGuardianUid = currentGuardianUid
                     )
                 }
+            }
 
-            dialog.getButton(AlertDialog.BUTTON_NEGATIVE)
-                ?.setOnClickListener {
+            // 거절 버튼
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.apply {
+                setTextColor(Color.rgb(48, 59, 84)) // 진한 네이비
+                textSize = 15f
+                setTypeface(null, Typeface.BOLD)
+                setOnClickListener {
                     respondToIdConnectionRequest(
                         requestId = requestId,
                         decision = "reject",
@@ -1025,6 +1151,7 @@ class GuardianHomeActivity : Activity() {
                         currentGuardianUid = currentGuardianUid
                     )
                 }
+            }
         }
 
         activeIdRequestDialog = dialog
@@ -1034,6 +1161,7 @@ class GuardianHomeActivity : Activity() {
     // ---------------------------------------------------------
     // 아이디 연결 요청 수락 및 거절
     // ---------------------------------------------------------
+
 
     private fun respondToIdConnectionRequest(
         requestId: String,
@@ -1052,20 +1180,18 @@ class GuardianHomeActivity : Activity() {
             return
         }
 
-        val acceptButton =
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+        val acceptButton = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+        val rejectButton = dialog.getButton(AlertDialog.BUTTON_NEGATIVE)
 
-        val rejectButton =
-            dialog.getButton(AlertDialog.BUTTON_NEGATIVE)
-
-        acceptButton.isEnabled = false
-        rejectButton.isEnabled = false
+        acceptButton?.isEnabled = false
+        rejectButton?.isEnabled = false
 
         val requestRef =
             db.collection("connectionRequests").document(requestId)
 
         db.runTransaction { transaction ->
 
+            // 1. 연결 요청 읽기
             val requestSnapshot = transaction.get(requestRef)
 
             if (!requestSnapshot.exists()) {
@@ -1100,8 +1226,8 @@ class GuardianHomeActivity : Activity() {
             val guardianName =
                 requestSnapshot.getString("guardianName") ?: "보호자"
 
+            // 2. 거절 처리
             if (decision == "reject") {
-
                 transaction.update(
                     requestRef,
                     mapOf(
@@ -1119,6 +1245,7 @@ class GuardianHomeActivity : Activity() {
                 throw IllegalArgumentException("잘못된 요청 처리 방식입니다.")
             }
 
+            // 3. 관련 문서 참조
             val connectionRef =
                 db.collection("idconnections").document(requestId)
 
@@ -1128,10 +1255,17 @@ class GuardianHomeActivity : Activity() {
             val guardianLockRef =
                 db.collection("qrActiveLinks").document(currentGuardianUid)
 
-            val connectionSnapshot = transaction.get(connectionRef)
-            val userLockSnapshot = transaction.get(userLockRef)
-            val guardianLockSnapshot = transaction.get(guardianLockRef)
+            // 4. 모든 문서를 먼저 읽기
+            val connectionSnapshot =
+                transaction.get(connectionRef)
 
+            val userLockSnapshot =
+                transaction.get(userLockRef)
+
+            val guardianLockSnapshot =
+                transaction.get(guardianLockRef)
+
+            // 5. 기존 연결 상태 확인
             if (connectionSnapshot.exists()) {
                 val existingStatus =
                     connectionSnapshot.getString("status")
@@ -1143,8 +1277,17 @@ class GuardianHomeActivity : Activity() {
                 ) {
                     throw IllegalStateException("이미 연결된 사용자입니다.")
                 }
+
+                if (
+                    existingStatus != "disconnected"
+                ) {
+                    throw IllegalStateException(
+                        "기존 연결 상태를 확인할 수 없습니다."
+                    )
+                }
             }
 
+            // 6. 다른 활성 연결이 있는지 확인
             fun hasOtherActiveConnection(
                 snapshot: DocumentSnapshot
             ): Boolean {
@@ -1164,24 +1307,36 @@ class GuardianHomeActivity : Activity() {
                 )
             }
 
-            val now = FieldValue.serverTimestamp()
-
-            transaction.set(
-                connectionRef,
-                mapOf(
-                    "connectionId" to requestId,
-                    "userUid" to userUid,
-                    "guardianUid" to currentGuardianUid,
-                    "userName" to userName,
-                    "guardianName" to guardianName,
-                    "guardianId" to guardianId,
-                    "source" to CONNECTION_SOURCE_ID,
-                    "status" to "accepted",
-                    "createdAt" to now,
-                    "updatedAt" to now
-                )
+            // 7. 기존 연결 문서 갱신 또는 신규 생성
+            val connectionData = mapOf(
+                "connectionId" to requestId,
+                "userUid" to userUid,
+                "guardianUid" to currentGuardianUid,
+                "userName" to userName,
+                "guardianName" to guardianName,
+                "guardianId" to guardianId,
+                "source" to CONNECTION_SOURCE_ID,
+                "status" to "accepted",
+                "updatedAt" to FieldValue.serverTimestamp()
             )
 
+            if (connectionSnapshot.exists()) {
+                // 이전 연결 기록이 있으면 필요한 필드만 갱신
+                transaction.update(
+                    connectionRef,
+                    connectionData
+                )
+            } else {
+                // 처음 연결하는 경우에만 새 문서 생성
+                transaction.set(
+                    connectionRef,
+                    connectionData + mapOf(
+                        "createdAt" to FieldValue.serverTimestamp()
+                    )
+                )
+            }
+
+            // 8. 사용자 측 활성 연결 잠금 저장
             transaction.set(
                 userLockRef,
                 mapOf(
@@ -1190,10 +1345,11 @@ class GuardianHomeActivity : Activity() {
                     "connectionId" to requestId,
                     "userUid" to userUid,
                     "guardianUid" to currentGuardianUid,
-                    "createdAt" to now
+                    "createdAt" to FieldValue.serverTimestamp()
                 )
             )
 
+            // 9. 보호자 측 활성 연결 잠금 저장
             transaction.set(
                 guardianLockRef,
                 mapOf(
@@ -1202,18 +1358,19 @@ class GuardianHomeActivity : Activity() {
                     "connectionId" to requestId,
                     "userUid" to userUid,
                     "guardianUid" to currentGuardianUid,
-                    "createdAt" to now
+                    "createdAt" to FieldValue.serverTimestamp()
                 )
             )
 
+            // 10. 연결 요청 최종 승인
             transaction.update(
                 requestRef,
                 mapOf(
                     "status" to "accepted",
                     "decision" to "accept",
-                    "respondedAt" to now,
+                    "respondedAt" to FieldValue.serverTimestamp(),
                     "connectionId" to requestId,
-                    "updatedAt" to now
+                    "updatedAt" to FieldValue.serverTimestamp()
                 )
             )
 
@@ -1264,10 +1421,14 @@ class GuardianHomeActivity : Activity() {
                 return@addOnFailureListener
             }
 
-            acceptButton.isEnabled = true
-            rejectButton.isEnabled = true
+            acceptButton?.isEnabled = true
+            rejectButton?.isEnabled = true
 
-            Log.e(TAG, "아이디 연결 요청 처리 실패", exception)
+            Log.e(
+                TAG,
+                "아이디 연결 요청 처리 실패",
+                exception
+            )
 
             Toast.makeText(
                 this,
@@ -2843,6 +3004,7 @@ class GuardianHomeActivity : Activity() {
     // 아이디 연결 해제 처리 - Firestore 직접 처리
     // ---------------------------------------------------------
 
+
     private fun respondToIdDisconnectRequest(
         connectionId: String,
         requestId: String,
@@ -2856,8 +3018,12 @@ class GuardianHomeActivity : Activity() {
         val connectionRef =
             db.collection("idconnections").document(connectionId)
 
+        val connectionRequestRef =
+            db.collection("connectionRequests").document(connectionId)
+
         db.runTransaction { transaction ->
 
+            // 1. 기존 아이디 연결 정보 확인
             val connectionSnapshot =
                 transaction.get(connectionRef)
 
@@ -2913,6 +3079,40 @@ class GuardianHomeActivity : Activity() {
                 )
             }
 
+            // 2. 연결 요청 문서 확인
+            val connectionRequestSnapshot =
+                transaction.get(connectionRequestRef)
+
+            if (!connectionRequestSnapshot.exists()) {
+                throw IllegalStateException("기존 연결 요청 정보를 찾을 수 없습니다.")
+            }
+
+            val requestUserUid =
+                connectionRequestSnapshot.getString("userId")
+
+            val requestGuardianUid =
+                connectionRequestSnapshot.getString("guardianUid")
+
+            val requestStatus =
+                connectionRequestSnapshot.getString("status")
+                    ?.lowercase(Locale.ROOT)
+
+            if (
+                requestUserUid != userUid ||
+                requestGuardianUid != currentGuardianUid
+            ) {
+                throw IllegalStateException(
+                    "연결 요청 정보가 현재 연결과 일치하지 않습니다."
+                )
+            }
+
+            if (requestStatus != "accepted") {
+                throw IllegalStateException(
+                    "기존 연결 요청의 상태가 accepted가 아닙니다."
+                )
+            }
+
+            // 3. QR 연결 잠금 정보 확인
             val userLockRef =
                 db.collection("qrActiveLinks").document(userUid)
 
@@ -2926,6 +3126,7 @@ class GuardianHomeActivity : Activity() {
             val guardianLockSnapshot =
                 transaction.get(guardianLockRef)
 
+            // 4. 보호자가 연결 해제를 거절한 경우
             if (decision == "reject") {
 
                 transaction.update(
@@ -2942,6 +3143,7 @@ class GuardianHomeActivity : Activity() {
                     )
                 )
 
+                // 연결 요청은 계속 accepted 상태로 유지합니다.
                 return@runTransaction "rejected"
             }
 
@@ -2949,6 +3151,7 @@ class GuardianHomeActivity : Activity() {
                 throw IllegalArgumentException("잘못된 요청 처리 방식입니다.")
             }
 
+            // 5. 연결 잠금 정보가 현재 연결과 일치하는지 확인
             if (
                 userLockSnapshot.exists() &&
                 userLockSnapshot.getString("connectionId") != connectionId
@@ -2967,6 +3170,7 @@ class GuardianHomeActivity : Activity() {
                 )
             }
 
+            // 6. idconnections 연결 해제 처리
             transaction.update(
                 connectionRef,
                 mapOf(
@@ -2979,6 +3183,17 @@ class GuardianHomeActivity : Activity() {
                 )
             )
 
+            // 7. 핵심 수정: connectionRequests 상태도 변경
+            transaction.update(
+                connectionRequestRef,
+                mapOf(
+                    "status" to "disconnected",
+                    "disconnectRespondedAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+
+            // 8. 현재 연결에 해당하는 잠금 정보만 삭제
             if (userLockSnapshot.exists()) {
                 transaction.delete(userLockRef)
             }
