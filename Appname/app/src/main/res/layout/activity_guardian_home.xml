@@ -185,9 +185,10 @@
                         android:layout_width="match_parent"
                         android:layout_height="0dp"
                         android:layout_weight="1"
-                        android:fillViewport="true"
+                        android:fillViewport="false"
                         android:scrollbars="vertical"
-                        android:nestedScrollingEnabled="false">
+                        android:fadeScrollbars="false"
+                        android:overScrollMode="ifContentScrolls">
 
                         <LinearLayout
                             android:id="@+id/medicineList"
@@ -232,9 +233,9 @@
                         android:layout_width="match_parent"
                         android:layout_height="0dp"
                         android:layout_weight="1"
-                        android:fillViewport="true"
+                        android:fillViewport="false"
                         android:scrollbars="vertical"
-                        android:nestedScrollingEnabled="false">
+                        android:overScrollMode="ifContentScrolls">
 
                         <LinearLayout
                             android:id="@+id/hospitalList"

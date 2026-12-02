@@ -155,6 +155,7 @@ class GuardianHomeActivity : Activity() {
         setContentView(R.layout.activity_guardian_home)
 
         setupHealthScheduleNavigation()
+        setupNestedScheduleScrolling()
 
         setupGuardianQrButton()
         setupLogoutButton()
@@ -269,8 +270,8 @@ class GuardianHomeActivity : Activity() {
     }
 
     // ---------------------------------------------------------
-// 건강 일정 버튼 전환
-// ---------------------------------------------------------
+    // 건강 일정 버튼 전환
+    // ---------------------------------------------------------
 
     private fun setupHealthScheduleNavigation() {
 
@@ -336,6 +337,41 @@ class GuardianHomeActivity : Activity() {
             ColorStateList.valueOf(unselectedColor)
 
         hospitalButton.setTextColor(selectedColor)
+    }
+
+    private fun setupNestedScheduleScrolling() {
+
+        val medicineScrollView =
+            findViewById<ScrollView>(R.id.medicineScrollView)
+
+        val hospitalScrollView =
+            findViewById<ScrollView>(R.id.hospitalScrollView)
+
+        val scheduleScrollViews = listOf(
+            medicineScrollView,
+            hospitalScrollView
+        )
+
+        scheduleScrollViews.forEach { scrollView ->
+
+            scrollView.setOnTouchListener { view, event ->
+
+                when (event.action) {
+
+                    MotionEvent.ACTION_DOWN,
+                    MotionEvent.ACTION_MOVE -> {
+                        view.parent?.requestDisallowInterceptTouchEvent(true)
+                    }
+
+                    MotionEvent.ACTION_UP,
+                    MotionEvent.ACTION_CANCEL -> {
+                        view.parent?.requestDisallowInterceptTouchEvent(false)
+                    }
+                }
+
+                false
+            }
+        }
     }
 
     // ---------------------------------------------------------
