@@ -1,7 +1,8 @@
-"""Authenticated endpoint for DUR, e약은요, and grounded AI explanation.
+"""Authenticated endpoint for DUR, e약은요, and personalized explanation.
 
-The endpoint retrieves official sources and optionally summarizes them. It
-does not fetch or persist a user's medicine records or health profile.
+The endpoint reads the verified user's consented health profile from Firestore
+for server-side rule matching. The profile is neither persisted here nor sent
+to the external language-model service.
 """
 from __future__ import annotations
 
@@ -15,6 +16,7 @@ from .dur_checker import DurChecker
 from .dur_repository import DurDatabaseError, DurRepository
 from .easy_drug_info import EasyDrugInfoClient
 from .dur_explainer import DurExplainer
+from .personalization import build_personalized_guidance
 
 
 MAX_NEW_MEDICINES = 50
@@ -78,12 +80,41 @@ def _default_checker_factory() -> DurChecker:
     return DurChecker(DurRepository())
 
 
+def _default_profile_provider(uid: str) -> dict:
+    """Read only the signed-in user's own profile after Firebase token verification."""
+    from firebase_admin import firestore
+
+    db = firestore.client(app=_get_firebase_app())
+    health_snapshot = db.collection("userHealthProfiles").document(uid).get()
+    if not health_snapshot.exists:
+        return {"status": "not_found"}
+
+    health = health_snapshot.to_dict() or {}
+    if health.get("healthInfoConsent") is not True:
+        return {"status": "not_consented"}
+
+    user_snapshot = db.collection("users").document(uid).get()
+    user = user_snapshot.to_dict() if user_snapshot.exists else {}
+    user = user or {}
+
+    conditions = health.get("conditions")
+    return {
+        "status": "available",
+        "birth_year": user.get("birthYear"),
+        "conditions": conditions if isinstance(conditions, list) else [],
+        "condition_status": health.get("conditionStatus", "not_answered"),
+        "pregnancy_status": health.get("pregnancyStatus", "not_answered"),
+        "breastfeeding_status": health.get("breastfeedingStatus", "not_answered"),
+    }
+
+
 def register_dur_routes(
     app: Flask,
     checker_factory: Callable[[], DurChecker] | None = None,
     token_verifier: Callable[[str], dict] | None = None,
     easy_drug_client_factory: Callable[[], EasyDrugInfoClient] | None = None,
     explainer_factory: Callable[[], DurExplainer] | None = None,
+    profile_provider: Callable[[str], dict] | None = None,
 ) -> None:
     """Register the authenticated DUR route and its evidence/explanation steps.
 
@@ -94,6 +125,7 @@ def register_dur_routes(
     verify_token = token_verifier or _verify_firebase_token
     make_easy_drug_client = easy_drug_client_factory or EasyDrugInfoClient
     make_explainer = explainer_factory or DurExplainer
+    get_profile = profile_provider or _default_profile_provider
 
     @app.route("/dur-check", methods=["POST"])
     def dur_check():
@@ -185,6 +217,17 @@ def register_dur_routes(
                 "error": "current_medicines의 각 항목은 JSON 객체여야 합니다."
             }), 400
 
+        # The profile is fetched server-side using the UID from the verified
+        # Firebase token. Health information is never accepted from the request
+        # body and is never passed to DurExplainer / the external AI service.
+        try:
+            user_profile = get_profile(uid)
+            if not isinstance(user_profile, dict):
+                user_profile = {"status": "unavailable"}
+        except Exception:
+            app.logger.exception("User health profile lookup failed")
+            user_profile = {"status": "unavailable"}
+
         dur_started = time.perf_counter()
         try:
             result = make_checker().check_new_medicines_against_current(
@@ -247,6 +290,16 @@ def register_dur_routes(
             }
         ai_elapsed_ms = (time.perf_counter() - ai_started) * 1000
 
+        try:
+            personalized_guidance = build_personalized_guidance(
+                user_profile,
+                result,
+                easy_drug_result,
+            )
+        except Exception:
+            app.logger.exception("Personalized medicine guidance failed")
+            personalized_guidance = {"status": "unavailable", "text": ""}
+
         response = jsonify({
             "api_version": 1,
             "result_type": "official_dur_lookup",
@@ -254,6 +307,7 @@ def register_dur_routes(
             "dur_result": result,
             "easy_drug_info": easy_drug_result,
             "ai_explanation": ai_explanation,
+            "personalized_guidance": personalized_guidance,
         })
         total_elapsed_ms = (time.perf_counter() - request_started) * 1000
         response.headers["Server-Timing"] = (
