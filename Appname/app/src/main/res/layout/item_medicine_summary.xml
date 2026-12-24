@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="horizontal"
+    android:gravity="center_vertical"
+    android:background="#FFFCF7"
+    android:padding="16dp"
+    android:layout_marginBottom="6dp">
+
+    <!-- 약 이름 및 복약 시간 -->
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/medicineName"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="클로드페니라민"
+            android:textColor="#3B59BA"
+            android:textSize="18sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/medicineDosage"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="오후 03:00"
+            android:textColor="#888888"
+            android:textSize="14sp" />
+    </LinearLayout>
+
+    <!-- 오른쪽 상태 버튼 -->
+    <TextView
+        android:id="@+id/tvStatusButton"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:background="@drawable/bg_status_expected"
+        android:paddingHorizontal="20dp"
+        android:paddingVertical="8dp"
+        android:text="예정"
+        android:textColor="#D38181"
+        android:textSize="14sp"
+        android:textStyle="bold" />
+
+</LinearLayout>

@@ -1,0 +1,206 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView
+    android:id="@+id/loginScrollView"
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#3452B5"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:gravity="center_horizontal"
+        android:paddingStart="24dp"
+        android:paddingEnd="24dp"
+        android:paddingTop="25dp"
+        android:paddingBottom="28dp">
+
+        <!-- 앱 로고 및 소개 -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="CareMate"
+            android:textColor="#FFFFFF"
+            android:textSize="36sp"
+            android:layout_marginTop="25dp"
+            android:textStyle="bold"
+            android:gravity="center" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="5dp"
+            android:text="모두의 건강관리 도우미"
+            android:textColor="#EAEAEA"
+            android:textSize="16sp"
+            android:gravity="center" />
+
+        <!-- 이메일 -->
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="35dp"
+            android:layout_marginBottom="10dp"
+            android:text="이메일"
+            android:textColor="#FFFFFF"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+
+        <EditText
+            android:id="@+id/etGuardianEmail"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:hint="이메일을 입력해 주세요."
+            android:textSize="15sp"
+            android:textColor="#172B4D"
+            android:textColorHint="#9AA4B2"
+            android:paddingStart="18dp"
+            android:paddingEnd="18dp"
+            android:singleLine="true"
+            android:inputType="textEmailAddress"
+            android:autofillHints="emailAddress"
+            android:background="@drawable/google_button_bg" />
+
+        <!-- 아이디 -->
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="17dp"
+            android:layout_marginBottom="10dp"
+            android:text="아이디"
+            android:textColor="#FFFFFF"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+
+        <EditText
+            android:id="@+id/etGuardianId"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:hint="아이디를 입력해 주세요."
+            android:textSize="15sp"
+            android:textColor="#172B4D"
+            android:textColorHint="#9AA4B2"
+            android:paddingStart="18dp"
+            android:paddingEnd="18dp"
+            android:singleLine="true"
+            android:inputType="text"
+            android:autofillHints="username"
+            android:background="@drawable/google_button_bg" />
+
+        <!-- 비밀번호 -->
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="17dp"
+            android:layout_marginBottom="10dp"
+            android:text="비밀번호"
+            android:textColor="#FFFFFF"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+
+        <!-- 비밀번호 입력 영역 -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:background="@drawable/google_button_bg"
+            android:paddingStart="18dp"
+            android:paddingEnd="12dp">
+
+            <EditText
+                android:id="@+id/etGuardianPassword"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:hint="비밀번호를 입력해 주세요."
+                android:textSize="15sp"
+                android:textColor="#172B4D"
+                android:textColorHint="#9AA4B2"
+                android:singleLine="true"
+                android:inputType="textPassword"
+                android:background="@android:color/transparent"
+                android:padding="0dp"
+                android:autofillHints="password" />
+
+            <ImageButton
+                android:id="@+id/tvPasswordToggle"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:src="@drawable/ic_visibility_off"
+                android:background="@android:color/transparent"
+                android:contentDescription="비밀번호 보기"
+                android:scaleType="center"
+                android:padding="12dp"
+                app:tint="#3452B5"
+                android:clickable="true"
+                android:focusable="true" />
+
+        </LinearLayout>
+
+        <!-- 로그인 버튼 -->
+        <Button
+            android:id="@+id/btnGuardianLogin"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:layout_marginTop="25dp"
+            android:text="로그인"
+            android:textSize="17sp"
+            android:textStyle="bold"
+            android:textColor="#072ca6"
+            android:textAllCaps="false"
+            android:background="@drawable/bg_guardian_login_button"
+            android:backgroundTint="@null"
+            app:backgroundTint="@null" />
+
+        <!-- 회원가입 안내 -->
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="15dp"
+            android:orientation="horizontal"
+            android:gravity="center"
+            android:padding="8dp">
+
+            <TextView
+                android:id="@+id/btnGuardianInfo"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="아직 계정이 없으신가요?"
+                android:textColor="#FFFFFF"
+                android:textSize="14sp"
+                android:textStyle="normal" />
+
+            <TextView
+                android:id="@+id/btnGuardianSignup"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:text="회원가입하기"
+                android:textColor="#FFFFFF"
+                android:textSize="14sp"
+                android:textStyle="bold"
+                android:clickable="true"
+                android:focusable="true" />
+
+        </LinearLayout>
+
+        <!-- 이전 화면 이동 -->
+        <TextView
+            android:id="@+id/btnBackToLogin"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="이전 화면으로 돌아가기"
+            android:textColor="#EAEAEA"
+            android:textSize="14sp"
+            android:padding="8dp"
+            android:clickable="true"
+            android:focusable="true" />
+
+    </LinearLayout>
+
+</ScrollView>

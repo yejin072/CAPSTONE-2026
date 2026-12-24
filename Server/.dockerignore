@@ -1,0 +1,13 @@
+# Exclude only local originals, intermediate DBs, and backups.
+# Cloud Build downloads the compact runtime database from Cloud Storage
+# into ocr/dur_compact.db immediately before the Docker build.
+ocr/dur.db
+ocr/dur_building.db
+ocr/dur_compact_building.db
+ocr/dur_compact.db-*
+ocr/dur_original.jsonl.gz
+ocr/*.partial
+
+# Python-generated files
+**/__pycache__/
+**/*.py[cod]

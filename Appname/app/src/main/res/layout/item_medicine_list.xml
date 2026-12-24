@@ -1,0 +1,48 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="horizontal"
+    android:gravity="center_vertical"
+    android:background="#FFFFFF"
+    android:padding="16dp"
+    android:layout_marginBottom="12dp">
+
+    <!-- 번호 원 -->
+    <TextView
+        android:id="@+id/numberCircle"
+        android:layout_width="36dp"
+        android:layout_height="36dp"
+        android:background="@drawable/circle_number_bg"
+        android:gravity="center"
+        android:text="1"
+        android:textColor="@android:color/white"
+        android:textStyle="bold" />
+
+    <!-- 약 정보 -->
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:layout_marginStart="12dp"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/medicineName"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="클로드페니라민"
+            android:textColor="#1A1A1A"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/medicineDosage"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="3회 / 7일"
+            android:textColor="#888888"
+            android:textSize="13sp" />
+
+    </LinearLayout>
+</LinearLayout>
