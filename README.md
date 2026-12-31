@@ -14,7 +14,8 @@
 3. [📝 프로젝트 산출물](#-프로젝트-산출물)
 4. [🛠 기술 스택](#-기술-스택)
 5. [📱 서비스 화면](#-서비스-화면)
-6. [👥 팀원 소개](#-팀원-소개)
+6. [📁 프로젝트 구조](#-프로젝트-구조)
+7. [👥 팀원 소개](#-팀원-소개)
 </br></br></br>
 ## 🎯 프로젝트 소개
 
@@ -110,6 +111,63 @@ CareMate는 이러한 불편함을 해결하기 위해 AI 기반 진료 내용 �
 ### 내 정보
 ![app_myinfo](readme_images/app8.png)
 
+</br></br></br>
+## 📁 프로젝트 구조
+```jsx
+📂CAPSTONE-2026/
+│
+├── Appname/                         # Android 앱
+│   └── app/src/main/
+│       ├── java/com/example/myapplication/
+│       │   ├── alarm/               # 알람 기능
+│       │   ├── consultation/        # 상담 기록
+│       │   ├── guardian/            # 보호자 기능
+│       │   ├── medicine/            # 약 관리
+│       │   ├── ocr/                 # OCR 화면 및 처리
+│       │   ├── schedule/            # 일정 관리
+│       │   ├── home/                # 홈 화면
+│       │   ├── auth/                # 로그인 및 인증
+│       │   ├── network/             # API 통신
+│       │   ├── model/               # 데이터 모델
+│       │   ├── service/             # 백그라운드 서비스
+│       │   └── common/              # 공통 기능
+│       │
+│       └── res/
+│           ├── anim/
+│           ├── drawable/
+│           ├── layout/
+│           ├── mipmap-*/
+│           ├── values/
+│           └── xml/
+│
+├── Server/                          # Python 서버
+│   ├── app.py
+│   ├── requirements.txt
+│   ├── Dockerfile
+│   ├── prompts/
+│   │   └── medical_summary_prompt.txt
+│   │
+│   ├── ocr/
+│   │   ├── models/
+│   │   ├── detection/
+│   │   ├── processing/
+│   │   ├── dur/
+│   │   └── data/
+│   │
+│   └── docs/
+│       ├── JSON 구조 명세서.docx
+│       └── DUR_DATA_DESIGN.md
+│
+├── CareMateMailer/
+│   ├── index.js
+│   └── package.json
+│
+├── readme_images/
+│
+├── cloudbuild.yaml
+├── README.md
+└── .gitignore
+```
 </br></br></br>
 ## 👥 팀원 소개
 
