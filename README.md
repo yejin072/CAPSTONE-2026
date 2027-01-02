@@ -99,15 +99,15 @@ CareMate는 이러한 불편함을 해결하기 위해 AI 기반 진료 내용 �
 ![app_precautions](readme_images/복약주의사항안내.gif)
 <img src="readme_images/복약주의사항안내.gif" width="300">
 ### AI 상담 녹음 & 요약
-![app_summary](readme_images/AI상담요약.gif)
+<img src="readme_images/AI상담요약.gif" width="300">
 ### 캘린더
-![app_calendar](readme_images/캘린더.gif)
+<img src="readme_images/캘린더.gif" width="300">
 ### 복용률 확인
-![app_intake_rate](readme_images/복용률상세.gif)
+<img src="readme_images/복용률상세.gif" width="300">
 ### 보호자 연결 (아이디)
-![app_guardian_connect](readme_images/보호자연결.gif)
+<img src="readme_images/보호자연결.gif" width="300">
 ### 보호자 화면
-![app_guardian_screen](readme_images/보호자.gif)
+<img src="readme_images/보호자.gif" width="300">
 
 </br></br></br>
 ## 📁 프로젝트 구조
