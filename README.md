@@ -93,23 +93,20 @@ CareMate는 이러한 불편함을 해결하기 위해 AI 기반 진료 내용 �
 
 ### 로그인
 ![app_login](readme_images/app1.png)
-
-### 메인화면
-![app_main](readme_images/app2.png)
-
-### 약 봉투 촬영 (AI 복약 안내 & 알람 등록)
-![app_ocr1](readme_images/app3.png)
-![app_ocr2](readme_images/app4.png)
-
-### 진료 기록
-![app_record1](readme_images/app5.png)
-![app_record2](readme_images/app6.png)
-
-### 일정
-![app_calendar](readme_images/app7.png)
-
-### 내 정보
-![app_myinfo](readme_images/app8.png)
+### 약봉투 OCR 인식
+![app_ocr](readme_images/OCR.gif)
+### 복약 주의사항 안내
+![app_precautions](readme_images/복약주의사항안내.gif)
+### AI 상담 녹음 & 요약
+![app_summary](readme_images/AI상담요약.gif)
+### 캘린더
+![app_calendar](readme_images/캘린더.gif)
+### 복용률 확인
+![app_intake_rate](readme_images/복용률상세.gif)
+### 보호자 연결 (아이디)
+![app_guardian_connect](readme_images/보호자연결.gif)
+### 보호자 화면
+![app_guardian_screen](readme_images/보호자.gif)
 
 </br></br></br>
 ## 📁 프로젝트 구조
